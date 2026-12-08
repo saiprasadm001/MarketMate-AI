@@ -87,7 +87,7 @@ Further architecture notes and requirement mappings live in [docs/ARCHITECTURE.m
 
 | Check | Command | Scope & Verified Result |
 |---|---|---|
-| **Continuous Integration** | [ci.yml](.github/workflows/ci.yml) | Runs `npm ci`, `typecheck`, `lint`, `vitest run`, `vite build`, and `npm audit --omit=dev` on pushes & PRs to `main` (Node 20 LTS) |
+| **Continuous Integration** | [ci.yml](.github/workflows/ci.yml) | Runs `npm ci`, `typecheck`, `lint`, `vitest run`, `vite build`, and `npm audit --omit=dev` on pushes & PRs to `main` (Node 24 LTS) |
 | **Static Types & Lint** | `npm run typecheck && npm run lint` | Strict `tsc` across app, node, and `api/tsconfig.json` + ESLint (`no-explicit-any: error`) — **PASS** (`0` errors, `0` warnings) |
 | **Unit & Integration** | `npm run test` | Vitest (**`11` files, `63/63` tests passed**): `profitEngine` (13), `analyticsEngine` (7), `geminiService` mocked SDK/503/abort/cache (6), `auth` mocked Firebase Admin valid/expired/revoked/503 (5), `demoSeed` (3), `schemas` (3), `posterExport` (3), `health` (2), `apiRoutes` Demo IP+session rate limits & `409` integrity (9), `tenantIsolation` mocked Firestore products/campaigns/redemptions, Demo cross-instance isolation & read counts (3), `uiWorkflow` including V2 copy accuracy, Field ARIA & mobile Tab trap (9) |
 | **A11y & Responsive** | `npm run test:a1y` | Playwright + `@axe-core/playwright` — **PASS** (`35/35` scans, `0` violations, `0` overflow) |
