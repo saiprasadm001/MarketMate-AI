@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -9,6 +9,10 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
+import {
+  buildDeterministicCampaignContent,
+  describeOfferSummary,
+} from '@shared/domain/contentTemplates';
 import { evaluateOffer, formatCurrency } from '@shared/domain/profitEngine';
 import type { ChannelType, OfferSpec } from '@shared/schemas/domain';
 import { useWorkspace } from '@/context/workspaceStore';
@@ -20,19 +24,7 @@ import { Field } from '@/components/ui/Field';
 import { INPUT_CLASSES } from '@/components/ui/inputStyles';
 
 function describeOffer(offer: OfferSpec, currency: 'INR' | 'USD' | 'EUR' | 'GBP'): string {
-  if (offer.type === 'percentage') {
-    const pct = offer.percentageOff ?? 0;
-    return pct === 0
-      ? 'Full-price spotlight'
-      : `${pct}% off${offer.minBasketValue > 0 ? ` on orders ≥ ${formatCurrency(offer.minBasketValue, currency)}` : ''}`;
-  }
-  if (offer.type === 'flat') {
-    const flat = offer.flatAmountOff ?? 0;
-    return flat === 0
-      ? 'Full-price spotlight'
-      : `${formatCurrency(flat, currency)} off${offer.minBasketValue > 0 ? ` on orders ≥ ${formatCurrency(offer.minBasketValue, currency)}` : ''}`;
-  }
-  return `Bundle at ${formatCurrency(offer.bundlePrice ?? 0, currency)}`;
+  return describeOfferSummary(offer, currency);
 }
 
 export function CampaignsPage() {
@@ -66,7 +58,7 @@ export function CampaignsPage() {
   const [couponCode, setCouponCode] = useState(campaignDraft?.couponCode ?? 'LOCAL10');
   const [promoSpend, setPromoSpend] = useState(String(campaignDraft?.promoSpend ?? 0));
   const [validityDays, setValidityDays] = useState('14');
-  const [offer] = useState<OfferSpec>(
+  const [offer, setOffer] = useState<OfferSpec>(
     campaignDraft?.offer ?? {
       type: 'percentage',
       percentageOff: 10,
@@ -103,6 +95,42 @@ export function CampaignsPage() {
   const [lastDayReminder, setLastDayReminder] = useState(
     `Last day to use code ${campaignDraft?.couponCode ?? 'LOCAL10'} at billing before this offer closes!`,
   );
+
+  const lastSyncedDraftRef = useRef<typeof campaignDraft>(campaignDraft);
+
+  useEffect(() => {
+    if (!campaignDraft || lastSyncedDraftRef.current === campaignDraft) return;
+    lastSyncedDraftRef.current = campaignDraft;
+    const draftProd = products.find((p) => p.id === campaignDraft.productId) ?? products[0];
+    setName(campaignDraft.name);
+    setGoal(campaignDraft.goal);
+    if (draftProd) setProductId(draftProd.id);
+    const segmentLabel = campaignDraft.targetSegmentName ?? segments[0]?.name ?? 'Nearby Regulars';
+    setTargetSegmentName(segmentLabel);
+    setChannel(campaignDraft.channel);
+    setTimingNote(campaignDraft.timingNote ?? profile?.slowHoursNote ?? 'All operating hours');
+    const nextCode = campaignDraft.couponCode ?? 'LOCAL10';
+    setCouponCode(nextCode);
+    setPromoSpend(String(campaignDraft.promoSpend));
+    setOffer(campaignDraft.offer);
+    setAiSource(null);
+    if (profile && draftProd) {
+      const nextCopy = buildDeterministicCampaignContent({
+        profile,
+        product: draftProd,
+        targetSegmentName: segmentLabel,
+        couponCode: nextCode,
+        offer: campaignDraft.offer,
+        validityDays: 14,
+      });
+      setWhatsappCopy(nextCopy.whatsapp);
+      setInstagramCopy(nextCopy.instagram);
+      setStorefrontCopy(nextCopy.storefront);
+      setPosterHeadline(nextCopy.posterHeadline);
+      setPosterSubline(nextCopy.posterSubline);
+      setLastDayReminder(nextCopy.lastDayReminder);
+    }
+  }, [campaignDraft, products, profile, segments]);
 
   const [aiSource, setAiSource] = useState<'live' | 'fallback' | null>(null);
   const [generatingCopy, setGeneratingCopy] = useState(false);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { computeAnalytics } from '@shared/domain/analyticsEngine';
 import type {
   AnalyticsSummary,
@@ -82,12 +82,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [segments, setSegments] = useState<AudienceSegment[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [redemptions, setRedemptions] = useState<CouponRedemption[]>([]);
-  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [workspaceLoaded, setWorkspaceLoaded] = useState<boolean>(false);
   const [campaignDraft, setCampaignDraft] = useState<CampaignDraftSelection | null>(null);
   const [lastSuggestions, setLastSuggestions] = useState<{
     items: CampaignSuggestion[];
     aiSource: 'live' | 'fallback';
   } | null>(null);
+
+  const analytics = useMemo<AnalyticsSummary | null>(() => {
+    if (!workspaceLoaded || mode === 'unselected') return null;
+    return computeAnalytics(campaigns, redemptions, { isDemo: mode === 'demo' });
+  }, [workspaceLoaded, mode, campaigns, redemptions]);
 
   const applyWorkspace = useCallback(
     (
@@ -109,7 +114,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setSegments(ws.segments);
       setCampaigns(ws.campaigns);
       setRedemptions(ws.redemptions);
-      setAnalytics(ws.analytics);
+      setWorkspaceLoaded(true);
     },
     [],
   );
@@ -222,7 +227,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSegments([]);
     setCampaigns([]);
     setRedemptions([]);
-    setAnalytics(null);
+    setWorkspaceLoaded(false);
     setCampaignDraft(null);
     setLastSuggestions(null);
   };
@@ -278,11 +283,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const createCampaign: WorkspaceContextValue['createCampaign'] = async (payload) => {
     const apiMode = requireApiMode();
     const res = await createCampaignApi(apiMode, payload);
-    setCampaigns((prev) => {
-      const next = [res.campaign, ...prev];
-      setAnalytics(computeAnalytics(next, redemptions, { isDemo: apiMode === 'demo' }));
-      return next;
-    });
+    setCampaigns((prev) => [res.campaign, ...prev]);
     return res.campaign;
   };
 
@@ -292,11 +293,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   ) => {
     const apiMode = requireApiMode();
     const res = await updateCampaignStatusApi(apiMode, campaignId, status);
-    setCampaigns((prev) => {
-      const next = prev.map((c) => (c.id === campaignId ? res.campaign : c));
-      setAnalytics(computeAnalytics(next, redemptions, { isDemo: apiMode === 'demo' }));
-      return next;
-    });
+    setCampaigns((prev) => prev.map((c) => (c.id === campaignId ? res.campaign : c)));
     return res.campaign;
   };
 
@@ -304,7 +301,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const apiMode = requireApiMode();
     const res = await recordRedemptionApi(apiMode, input);
     setRedemptions((prev) => [res.redemption, ...prev]);
-    setAnalytics(res.analytics);
     return res.redemption;
   };
 

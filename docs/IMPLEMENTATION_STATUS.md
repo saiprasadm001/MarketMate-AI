@@ -1,20 +1,18 @@
 # MarketMate AI — Implementation Status
 
-**Last updated:** Phase 5 completed and verified (Phases 0–4 baselines preserved; ready for Phase 6 deployment approval)
+**Last updated:** Final Engineering Optimization & Production Deployment verified (`https://market-mate-ai-livid.vercel.app/`)
 
 | Phase | Scope | Status | Verification |
 |---|---|---|---|
-| Phase 0 | Clean scaffold, tooling, `.env.example`, `vercel.json`, `docs/ARCHITECTURE.md`, `/api/health` | Done | `typecheck`, `lint`, `test` (2/2), `build`, live `GET /api/health` HTTP 200 |
-| Phase 1 | Shared Zod schemas, deterministic `profitEngine`, `analyticsEngine`, demo dataset, `docs/EVALUATION_MAP.md`, unit tests | Done | `typecheck`, `lint`, `test` (5 files, 28/28), `build` |
-| Phase 2 | Visual design system (`Darker Grotesque`, exact palette, WCAG AA contrast, responsive shell, 4-step workflow UI, Profit Check, Counter Mode, About page) | Done | `typecheck`, `lint` (0 warnings), `test` (6 files, 33/33), `build`, Chrome `320px`/`1280px` axe scan |
-| Phase 3 | End-to-end 7 requirements: 11 serverless `/api/*` endpoints, `@google/genai` + Zod + TTL cache + fallback, Firebase Auth + Firestore `ownerUid` isolation + Demo isolation, PNG + QR poster export, counter redemptions & v2 optimizer | Done | `typecheck`, `lint` (0 warnings), `test` (9 files, 43/43), `build`, Chrome E2E workflow PASS |
-| Phase 4 | Security audit & hardening, dependency audit triage (16 -> 0 vulnerabilities), route/module code-splitting, 4-viewport WCAG 2.2 AA & responsive checks, full regression & E2E verification | Done | `typecheck`, `lint` (0 warnings), `test` (9 files, 44/44), `build` (`410.15 kB` / `126.37 kB` gzip), `npm audit` (`0 vulnerabilities`), 28/28 viewport×route axe scans (`0` violations, `0` overflow), full Chrome E2E PASS |
-| Phase 5 | Complete `README.md`, verified competitor URLs, finalized `docs/EVALUATION_MAP.md`, `.env.example` audit, Vercel + Firebase deployment guide, post-deployment checklist, evaluator demo script, final checks | Done | Verified live competitor URLs, updated `AboutPage.tsx`, `package.json` (`test:a11y`, `test:e2e`), `.env.example`, `README.md`, `EVALUATION_MAP.md`; final `typecheck`, `lint`, `test`, `build`, `npm audit`, `test:a11y`, and `test:e2e` passed |
-| Phase 6 | Vercel Production Deployment & Live Verification | Pending | Awaits user review & explicit deployment approval |
+| Phase 0–3 | Scaffold, shared Zod schemas, deterministic `profitEngine`/`analyticsEngine`, 4-step UI, 11 Vercel `/api/*` routes, Gemini gateway + fallback, Firebase Auth + Firestore `ownerUid` isolation, PNG/QR export | Done | `typecheck`, `lint`, `vitest`, `build`, Chrome E2E |
+| Phase 4–5 | Security audit, UI readability typography refinement (`30px`/`24px`/`17px`), `README.md`, `docs/EVALUATION_MAP.md`, `.env.example`, deployment readiness | Done | `35/35` multi-viewport WCAG 2.2 AA scans, `0` audit vulnerabilities |
+| Phase 6 | Firebase Spark, Gemini (`gemini-3.5-flash-lite` + `503` retry to `gemini-3.5-flash`), Vercel Hobby production deployment (`https://market-mate-ai-livid.vercel.app/`), ESM & `jwks-rsa@3.2.2` & Firestore `ignoreUndefinedProperties` fixes | Done | Live `/api/health` (`200`), all 11 live routes, live Chrome signed-in `MY SHOP` E2E + cross-tenant `404` delete check + cleanup |
+| Post-Launch Engineering Optimization | Demo IP+session dual rate-limiting (`x-vercel-forwarded-for`/socket), offer-matched V2 copy & non-truncated V2 codes, `409` product-link/active-coupon integrity + Archive toggle, derived React state (`WorkspaceContext`, `ProfitCheckPanel`, `CampaignsPage`), targeted Firestore reads, Gemini `AbortController`/timer/client/cache lifecycle, schema-free `constants.ts` removing Zod from initial client chunk, `Field.tsx` direct ARIA + `AppShell.tsx` mobile Tab trap & live route announcements, expanded tests + GitHub Actions CI, immutable `/assets/*` caching, reconciled docs | Done | `typecheck` PASS, `lint` PASS, `vitest` (`11` files, `62/62` tests) PASS, `vite build` (`315.57 kB` / `99.89 kB` gzip), `npm audit --omit=dev` (`0` vulnerabilities), `test:a11y` (`35/35` PASS), `test:e2e` PASS |
 
 ---
 
-## Remaining Limitations & Deployment Prerequisites
+## Known Remaining Architectural Limitations
 
-- **Live External Credentials:** `GEMINI_API_KEY` and Firebase Admin/Client credentials remain unset locally, so live external Gemini/Firestore calls are unverified until configured in Vercel/Firebase for Phase 6.
-- **Serverless In-Memory Rate Limit:** Per warm function instance on Vercel (documented in `docs/ARCHITECTURE.md` and `README.md`).
+- **Per-Instance In-Memory Serverless State:** `server/rateLimit.ts`, `aiCache` in `server/geminiService.ts`, and `DemoRepository` (`Try Demo Shop`) store state in warm container memory to stay strictly within free tiers with zero external Redis/KV accounts. Signed-in `MY SHOP` accounts persist durably in Cloud Firestore across all serverless instances.
+- **Unpaginated Subcollection Reads:** `FirestoreRepository.getWorkspace()` loads shop `products`, `campaigns`, and `redemptions` cleanly for typical 1–50 SKU local shops; cursor pagination would be added before scaling to thousands of historical redemptions per tenant.
+- **UI Localization & Billing:** App chrome is English-only (generated promotional copy respects `preferredLanguage`), and proposed SaaS tiers in `README.md` / `AboutPage.tsx` remain an unvalidated business hypothesis without active billing.

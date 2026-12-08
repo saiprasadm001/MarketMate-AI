@@ -12,18 +12,20 @@ export default withApiAuth(
   async ({ req, res, caller }) => {
     const input = GenerateContentRequestSchema.parse(req.body);
     const repo = getRepository(caller);
-    const ws = await repo.getWorkspace();
+    const [profile, product] = await Promise.all([
+      repo.getProfile(),
+      repo.getProduct(input.productId),
+    ]);
 
-    if (!ws.profile) {
+    if (!profile) {
       throw new DomainError(400, 'Complete your shop profile before generating content');
     }
-    const product = ws.products.find((p) => p.id === input.productId);
     if (!product) {
       throw new DomainError(404, 'Product not found in your shop');
     }
 
     const scopeId = caller.mode === 'authenticated' ? caller.uid : `demo:${caller.demoSessionId}`;
-    const result = await generateContentWithAI(scopeId, ws.profile, product, input);
+    const result = await generateContentWithAI(scopeId, profile, product, input);
 
     sendJson(res, 200, result);
   },

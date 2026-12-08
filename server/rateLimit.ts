@@ -9,20 +9,18 @@ const buckets = new Map<string, BucketEntry>();
 const MAX_BUCKETS = 5_000;
 
 export function getClientIp(req: ApiRequest): string {
+  // Only trust Vercel's platform-set header or the actual Node socket address;
+  // never trust client-spoofable x-forwarded-for or x-real-ip headers.
   const vercelFwd = req.headers['x-vercel-forwarded-for'];
   if (typeof vercelFwd === 'string' && vercelFwd.trim()) {
     return vercelFwd.split(',')[0].trim().slice(0, 64);
   }
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim().slice(0, 64);
+  if (Array.isArray(vercelFwd) && vercelFwd[0]?.trim()) {
+    return vercelFwd[0].split(',')[0].trim().slice(0, 64);
   }
-  if (Array.isArray(fwd) && fwd[0]) {
-    return fwd[0].split(',')[0].trim().slice(0, 64);
-  }
-  const realIp = req.headers['x-real-ip'];
-  if (typeof realIp === 'string' && realIp.trim()) {
-    return realIp.trim().slice(0, 64);
+  const sockAddr = req.socket?.remoteAddress?.trim();
+  if (sockAddr) {
+    return sockAddr.slice(0, 64);
   }
   return 'local';
 }
@@ -76,18 +74,27 @@ export function enforceRateLimit(
   scope: string,
   maxRequests: number,
   windowMs: number,
-  actorKey?: string,
+  actorKey?: string | string[],
 ): boolean {
-  const identity = actorKey ?? getClientIp(req);
-  const result = checkRateLimit(`${scope}:${identity}`, maxRequests, windowMs);
-  res.setHeader('X-RateLimit-Remaining', String(result.remaining));
-  if (!result.allowed) {
-    res.setHeader('Retry-After', String(result.retryAfterSec));
-    sendJson(res, 429, {
-      error: 'Too many requests. Please wait a moment and try again.',
-    });
-    return false;
+  const keys = Array.isArray(actorKey)
+    ? actorKey.filter(Boolean)
+    : [actorKey ?? `ip:${getClientIp(req)}`];
+
+  let minRemaining = maxRequests;
+  for (const identity of keys) {
+    const result = checkRateLimit(`${scope}:${identity}`, maxRequests, windowMs);
+    minRemaining = Math.min(minRemaining, result.remaining);
+    if (!result.allowed) {
+      res.setHeader('X-RateLimit-Remaining', '0');
+      res.setHeader('Retry-After', String(result.retryAfterSec));
+      sendJson(res, 429, {
+        error: 'Too many requests. Please wait a moment and try again.',
+      });
+      return false;
+    }
   }
+
+  res.setHeader('X-RateLimit-Remaining', String(minRemaining));
   return true;
 }
 

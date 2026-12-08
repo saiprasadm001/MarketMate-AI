@@ -14,6 +14,8 @@ import shopHandler from '../../api/shop';
 import suggestionsHandler from '../../api/suggestions';
 import workspaceHandler from '../../api/workspace';
 import type { ApiHandler, ApiRequest, ApiResponse } from '../../server/http';
+import { buildNextVersionCouponCode } from '../../shared/domain/contentTemplates';
+import { Field } from '../../src/components/ui/Field';
 import { resetRateLimitsForTest } from '../../server/rateLimit';
 import { resetDemoSessionsForTest } from '../../server/repository';
 import App from '../../src/App';
@@ -186,5 +188,140 @@ describe('Phase 3 UI + API integration workflow', () => {
     expect(screen.getByRole('heading', { name: /3\. proposed revenue model/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /4\. competitor scope comparison/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /5\. staged scalability path/i })).toBeInTheDocument();
+  });
+
+  it('wires Field ARIA attributes directly onto actual form controls', () => {
+    render(
+      <Field id="promo-code" label="Coupon code" hint="Letters and numbers" error="Code too short" required>
+        <input type="text" />
+      </Field>,
+    );
+
+    const input = screen.getByLabelText(/coupon code/i);
+    expect(input.tagName).toBe('INPUT');
+    expect(input).toHaveAttribute('aria-describedby', 'promo-code-hint promo-code-error');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-required', 'true');
+  });
+
+  it('traps Tab and Shift+Tab inside the mobile drawer and handles product archive/409 safeguards', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /try demo shop/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /welcome, saffron crumb bakehouse/i })).toBeInTheDocument();
+    });
+
+    // Mobile drawer focus trap
+    const openMenuBtn = screen.getByRole('button', { name: /open navigation menu/i });
+    fireEvent.click(openMenuBtn);
+    const dialog = screen.getByRole('dialog', { name: /mobile navigation menu/i });
+    const closeBtn = screen.getByRole('button', { name: /close navigation menu/i });
+    expect(document.activeElement).toBe(closeBtn);
+
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(closeBtn);
+
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Product 409 deletion protection + Archive action in Your Shop
+    fireEvent.click(screen.getAllByRole('link', { name: /your shop/i })[0]);
+    expect(await screen.findByRole('heading', { name: /business profile/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /delete cardamom pistachio croissant/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/cannot delete a product linked/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /archive cardamom pistachio croissant/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/archived "cardamom pistachio croissant"/i)).toBeInTheDocument();
+    });
+  });
+
+  it('builds non-truncated V2 codes and generates V2 copy matching the proposed V2 offer', async () => {
+    // Verify pure 24-char code version suffix preservation
+    const longV2 = buildNextVersionCouponCode('TWENTYFOURCHARACTERCODE1', 2);
+    expect(longV2).toHaveLength(24);
+    expect(longV2.endsWith('V2')).toBe(true);
+    expect(longV2).not.toBe('TWENTYFOURCHARACTERCODE1');
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /try demo shop/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /welcome, saffron crumb bakehouse/i })).toBeInTheDocument();
+    });
+
+    // Spy on POST /api/campaigns payload during V2 creation
+    const savedCampaignBodies: Array<{
+      couponCode: string;
+      offer: { type: string; percentageOff?: number; flatAmountOff?: number; minBasketValue: number };
+      content: { whatsapp: string; instagram: string; storefront: string; posterSubline: string };
+    }> = [];
+    const origFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const rawUrl = typeof input === 'string' ? input : input.toString();
+      if (rawUrl.endsWith('/api/campaigns') && init?.method === 'POST' && typeof init.body === 'string') {
+        savedCampaignBodies.push(JSON.parse(init.body));
+      }
+      return origFetch(input, init);
+    });
+
+    // Step 4: trigger V2 creation on camp-demo-1 (which proposes an improved V2 offer)
+    fireEvent.click(screen.getAllByRole('link', { name: /sales & improve/i })[0]);
+    expect(await screen.findByRole('heading', { name: /campaign & coupon analytics/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /create v2/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/created .* while preserving v1 history/i)).toBeInTheDocument();
+    });
+
+    // Verify saved V2 copy actually reflects V2 offer (orders >= ₹360) and V2 code (BREW40V2), not V1 copy
+    expect(savedCampaignBodies).toHaveLength(1);
+    const v2Body = savedCampaignBodies[0];
+    expect(v2Body.couponCode).toBe('BREW40V2');
+    expect(v2Body.offer.minBasketValue).toBeGreaterThan(250);
+    const expectedThreshold = String(v2Body.offer.minBasketValue);
+    expect(v2Body.content.whatsapp).toContain('BREW40V2');
+    expect(v2Body.content.whatsapp).toContain(expectedThreshold);
+    expect(v2Body.content.instagram).toContain('BREW40V2');
+    expect(v2Body.content.instagram).toContain(expectedThreshold);
+    expect(v2Body.content.storefront).toContain('BREW40V2');
+    expect(v2Body.content.storefront).toContain(expectedThreshold);
+    expect(v2Body.content.posterSubline).toContain('BREW40V2');
+
+    // Return to Overview and verify saved V2 campaign content carries new V2 code & V2 offer wording
+    fireEvent.click(screen.getAllByRole('link', { name: /overview/i })[0]);
+    const brewMatches = await screen.findAllByText(/BREW40V2/i);
+    expect(brewMatches.length).toBeGreaterThan(0);
+  });
+
+  it('blocks saving a loss-making campaign without override and shows Counter Mode validation errors', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /try demo shop/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /welcome, saffron crumb bakehouse/i })).toBeInTheDocument();
+    });
+
+    // Buyers & Offers -> force 80% off (Loss-making) -> Carry into Create Campaign
+    fireEvent.click(screen.getAllByRole('link', { name: /buyers & offers/i })[0]);
+    expect(await screen.findByRole('heading', { name: /safe to discount\?/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/discount \(%\)/i), { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: /use in campaign \(requires override warning\)/i }));
+
+    expect(await screen.findByRole('heading', { name: /campaign setup/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /save campaign/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/loss-making.*override reason/i);
+
+    // Counter Mode error handling when bill amount is invalid
+    fireEvent.click(screen.getAllByRole('link', { name: /sales & improve/i })[0]);
+    expect(await screen.findByLabelText(/bill \/ order total/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/bill \/ order total/i), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: /save coupon sale/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/greater than 0/i);
   });
 });

@@ -95,7 +95,7 @@ export function CounterModePanel({ campaigns, currency, onRecord }: CounterModeP
           No campaigns yet. Create a campaign in Step 3 to generate a coupon code first.
         </p>
       ) : (
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-5">
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="mt-5 space-y-5">
           <Field id="cm-campaign" label="Campaign / Coupon code">
             <select
               id="cm-campaign"

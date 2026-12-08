@@ -1,14 +1,14 @@
-import {
-  RedemptionChannelSchema,
-  type AnalyticsSummary,
-  type Campaign,
-  type CampaignBreakdown,
-  type CampaignOptimization,
-  type ChannelBreakdown,
-  type CouponRedemption,
-  type OfferSpec,
-  type ProductItem,
-  type RedemptionChannel,
+import { REDEMPTION_CHANNELS } from './constants.js';
+import type {
+  AnalyticsSummary,
+  Campaign,
+  CampaignBreakdown,
+  CampaignOptimization,
+  ChannelBreakdown,
+  CouponRedemption,
+  OfferSpec,
+  ProductItem,
+  RedemptionChannel,
 } from '../schemas/domain.js';
 import { evaluateOffer, roundMoney } from './profitEngine.js';
 
@@ -108,7 +108,7 @@ export function computeAnalytics(
     };
   });
 
-  const channelList = RedemptionChannelSchema.options;
+  const channelList = REDEMPTION_CHANNELS;
   const channelBreakdown: ChannelBreakdown[] = channelList.map((channel: RedemptionChannel) => {
     const chRedemptions = redemptions.filter((r) => r.channel === channel);
     const chCount = chRedemptions.length;

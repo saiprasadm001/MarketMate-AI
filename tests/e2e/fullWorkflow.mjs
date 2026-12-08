@@ -48,7 +48,7 @@ try {
   // 4. Step 3 (Create Campaign): generate content, verify QR img, download PNG poster, save campaign
   await page.getByLabel(/coupon code/i).fill('ROSE25');
   await page.getByRole('button', { name: /generate copy/i }).click();
-  await page.getByText(/Generated copy/i).waitFor();
+  await page.getByText(/Generated (fresh )?copy/i).waitFor({ timeout: 35000 });
 
   // Verify QR code image rendered
   const qrImg = page.getByAltText(/QR code for ROSE25/i);

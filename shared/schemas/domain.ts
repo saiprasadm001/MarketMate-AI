@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REDEMPTION_CHANNELS } from '../domain/constants.js';
 
 export const SCHEMA_VERSION = 1 as const;
 
@@ -21,12 +22,7 @@ export const ChannelTypeSchema = z.enum([
 ]);
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 
-export const RedemptionChannelSchema = z.enum([
-  'WhatsApp',
-  'Instagram',
-  'Walk-In',
-  'Other',
-]);
+export const RedemptionChannelSchema = z.enum(REDEMPTION_CHANNELS);
 export type RedemptionChannel = z.infer<typeof RedemptionChannelSchema>;
 
 export const BusinessToneSchema = z.enum([

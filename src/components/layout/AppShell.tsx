@@ -55,27 +55,83 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useWorkspace();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [routeAnnouncement, setRouteAnnouncement] = useState('');
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const hasMountedRouteRef = useRef(false);
 
   const pageTitle = ROUTE_TITLES[location.pathname] ?? 'MarketMate AI';
 
   useEffect(() => {
+    document.title = `${pageTitle} — MarketMate AI`;
+    if (hasMountedRouteRef.current) {
+      setRouteAnnouncement(`Navigated to ${pageTitle}`);
+    } else {
+      hasMountedRouteRef.current = true;
+    }
     setDrawerOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, pageTitle]);
 
   useEffect(() => {
     if (!drawerOpen) return;
-    closeBtnRef.current?.focus();
+    const prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const getFocusable = (): HTMLElement[] => {
+      if (!drawerRef.current) return [];
+      const selector =
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.from(drawerRef.current.querySelectorAll<HTMLElement>(selector)).filter(
+        (el) => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true',
+      );
+    };
+
+    if (closeBtnRef.current) {
+      closeBtnRef.current.focus();
+    } else {
+      const focusables = getFocusable();
+      if (focusables[0]) {
+        focusables[0].focus();
+      } else {
+        drawerRef.current?.focus();
+      }
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         setDrawerOpen(false);
         menuBtnRef.current?.focus();
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const focusables = getFocusable();
+        if (focusables.length === 0) {
+          e.preventDefault();
+          drawerRef.current?.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || active === first || !drawerRef.current?.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !drawerRef.current?.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [drawerOpen]);
 
   const navContent = (
@@ -158,6 +214,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[#F7F5F9] text-[#020202] flex">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {routeAnnouncement}
+      </div>
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-[#020202] focus:px-4 focus:py-2 focus:text-white focus:font-bold"
@@ -188,7 +247,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               menuBtnRef.current?.focus();
             }}
           />
-          <div className="relative z-10 w-76 max-w-[85vw] bg-white h-full overflow-y-auto shadow-xl">
+          <div
+            ref={drawerRef}
+            tabIndex={-1}
+            className="relative z-10 w-76 max-w-[85vw] bg-white h-full overflow-y-auto shadow-xl focus:outline-none"
+          >
             <div className="flex justify-end p-2">
               <button
                 ref={closeBtnRef}

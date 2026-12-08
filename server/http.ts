@@ -6,6 +6,7 @@ export interface ApiRequest {
   headers: Record<string, string | string[] | undefined>;
   query?: Record<string, string | string[] | undefined>;
   body?: unknown;
+  socket?: { remoteAddress?: string };
 }
 
 export interface ApiResponse {

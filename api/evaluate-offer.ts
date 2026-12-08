@@ -12,9 +12,9 @@ export default withApiAuth(
   async ({ req, res, caller }) => {
     const input = EvaluateOfferRequestSchema.parse(req.body);
     const repo = getRepository(caller);
-    const ws = await repo.getWorkspace();
+    const profile = await repo.getProfile();
 
-    const currency = ws.profile?.currency ?? 'INR';
+    const currency = profile?.currency ?? 'INR';
     const evaluation = evaluateOffer({
       sellingPrice: input.sellingPrice,
       unitCost: input.unitCost,

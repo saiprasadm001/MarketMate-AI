@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
+import {
+  buildDeterministicCampaignContent,
+  describeOfferSummary,
+} from '../shared/domain/contentTemplates.js';
 import { generateDeterministicOptimization } from '../shared/domain/analyticsEngine.js';
 import { evaluateOffer, formatCurrency } from '../shared/domain/profitEngine.js';
 import {
@@ -52,18 +56,39 @@ function getCached<T>(key: string): T | null {
 }
 
 function setCached<T>(key: string, value: T): void {
+  const now = Date.now();
+  if (aiCache.size >= MAX_CACHE_SIZE) {
+    // Prune expired entries first before evicting active entries
+    for (const [k, entry] of aiCache.entries()) {
+      if (now > entry.expiresAt) {
+        aiCache.delete(k);
+      }
+    }
+  }
   if (aiCache.size >= MAX_CACHE_SIZE) {
     const oldest = aiCache.keys().next().value;
     if (oldest) aiCache.delete(oldest);
   }
   aiCache.set(key, {
     value,
-    expiresAt: Date.now() + CACHE_TTL_MS,
+    expiresAt: now + CACHE_TTL_MS,
   });
+}
+
+let cachedGenAiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+
+function getGenAiClient(apiKey: string): GoogleGenAI {
+  if (cachedGenAiClient && cachedGenAiClient.apiKey === apiKey) {
+    return cachedGenAiClient.client;
+  }
+  const client = new GoogleGenAI({ apiKey });
+  cachedGenAiClient = { apiKey, client };
+  return client;
 }
 
 export function clearAiCacheForTest(): void {
   aiCache.clear();
+  cachedGenAiClient = null;
 }
 
 function safePromptJson(data: unknown): string {
@@ -91,29 +116,41 @@ async function callGeminiStructured(
   const cfg = getGeminiConfig();
   if (!cfg) return null;
 
-  const ai = new GoogleGenAI({ apiKey: cfg.apiKey });
+  const ai = getGenAiClient(cfg.apiKey);
 
   const invokeModel = async (model: string): Promise<unknown | null> => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('AI_TIMEOUT')), AI_TIMEOUT_MS);
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error('AI_TIMEOUT'));
+      }, AI_TIMEOUT_MS);
     });
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema,
-          temperature: 0.4,
-          maxOutputTokens: 2048,
-        },
-      }),
-      timeoutPromise,
-    ]);
-    const text = response.text?.trim();
-    if (!text) return null;
-    return JSON.parse(text);
+    try {
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema,
+            temperature: 0.4,
+            maxOutputTokens: 2048,
+            abortSignal: controller.signal,
+          },
+        }),
+        timeoutPromise,
+      ]);
+      const text = response.text?.trim();
+      if (!text) return null;
+      return JSON.parse(text);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   };
 
   try {
@@ -658,41 +695,15 @@ export function buildDeterministicContent(
   product: ProductItem,
   input: GenerateContentInput,
 ): CampaignContent {
-  const offerText = describeOfferText(input.offer, profile.currency);
-  const code = input.couponCode;
-  const priceText = formatCurrency(product.sellingPrice, profile.currency);
-
-  if (input.refineAction === 'shorten') {
-    return {
-      whatsapp: `${profile.name} (${profile.area}): ${product.name} (${priceText}) — ${offerText}. Show code ${code} at billing (valid ${input.validityDays} days).`,
-      instagram: `${product.name} at ${profile.name}, ${profile.area}. ${offerText} with code ${code}. #SupportLocal`,
-      storefront: `${product.name} • ${offerText} • Code: ${code}`,
-      posterHeadline: `${product.name.toUpperCase()}`,
-      posterSubline: `${offerText} • Code: ${code}`,
-      lastDayReminder: `Last day for ${code} at ${profile.name}! ${offerText}.`,
-      shortVideoIdea: `10-second counter clip showing ${product.name} and coupon code ${code}.`,
-    };
-  }
-
-  const opener =
-    input.refineAction === 'urgent'
-      ? `Limited-time local offer (${input.validityDays} days)!`
-      : input.refineAction === 'premium'
-        ? `Handcrafted at ${profile.name}:`
-        : `Hi neighbor!`;
-
-  return {
-    whatsapp: `${opener} Visit ${profile.name} in ${profile.area} for ${product.name} (${priceText}) — ${offerText}. Mention code ${code} at the counter.`,
-    instagram: `Fresh at ${profile.name} (${profile.area}): ${product.name}. ${offerText} for ${input.targetSegmentName} when you share code ${code} at billing. #LocalShop`,
-    storefront: `${product.name} • ${offerText} • Valid ${input.validityDays} days • Ask for code ${code}`,
-    posterHeadline:
-      offerText === 'Full-price spotlight'
-        ? `TRY ${product.name.toUpperCase()}`
-        : offerText.toUpperCase(),
-    posterSubline: `${product.name} at ${profile.name} • Show code ${code}`,
-    lastDayReminder: `Final day for code ${code} at ${profile.name} (${profile.area})! ${offerText} ends today.`,
-    shortVideoIdea: `15-second clip: feature ${product.name} on the counter and end with coupon code ${code}.`,
-  };
+  return buildDeterministicCampaignContent({
+    profile,
+    product,
+    targetSegmentName: input.targetSegmentName,
+    couponCode: input.couponCode,
+    offer: input.offer,
+    validityDays: input.validityDays,
+    refineAction: input.refineAction,
+  });
 }
 
 // --- 3. Evidence-Based Campaign Optimization ---
@@ -850,17 +861,5 @@ Summarize what the recorded data shows, what cannot yet be concluded, and propos
 }
 
 function describeOfferText(offer: OfferSpec, currency: BusinessProfile['currency']): string {
-  if (offer.type === 'percentage') {
-    const pct = offer.percentageOff ?? 0;
-    return pct === 0
-      ? 'Full-price spotlight'
-      : `${pct}% off${offer.minBasketValue > 0 ? ` (orders ≥ ${formatCurrency(offer.minBasketValue, currency)})` : ''}`;
-  }
-  if (offer.type === 'flat') {
-    const flat = offer.flatAmountOff ?? 0;
-    return flat === 0
-      ? 'Full-price spotlight'
-      : `${formatCurrency(flat, currency)} off${offer.minBasketValue > 0 ? ` (orders ≥ ${formatCurrency(offer.minBasketValue, currency)})` : ''}`;
-  }
-  return `Combo at ${formatCurrency(offer.bundlePrice ?? 0, currency)}`;
+  return describeOfferSummary(offer, currency);
 }

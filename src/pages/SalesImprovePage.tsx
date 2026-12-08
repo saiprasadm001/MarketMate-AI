@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Info, Sparkles } from 'lucide-react';
 import { generateDeterministicOptimization } from '@shared/domain/analyticsEngine';
+import {
+  buildDeterministicCampaignContent,
+  buildNextVersionCouponCode,
+  describeOfferSummary,
+} from '@shared/domain/contentTemplates';
 import { formatCurrency } from '@shared/domain/profitEngine';
 import type { CampaignOptimization } from '@shared/schemas/domain';
 import { useWorkspace } from '@/context/workspaceStore';
@@ -24,6 +29,7 @@ export function SalesImprovePage() {
     analytics,
     recordRedemption,
     optimizeCampaign,
+    generateContent,
     createCampaign,
   } = useWorkspace();
 
@@ -91,48 +97,68 @@ export function SalesImprovePage() {
   };
 
   const handleCreateV2 = async () => {
-    if (!activeCampaign || !optimization || creatingV2) return;
+    if (!activeCampaign || !optimization || !activeProduct || creatingV2) return;
     setOptError('');
     setV2Msg('');
     setCreatingV2(true);
     try {
-      const v2Code = `${activeCampaign.couponCode.replace(/_?V\d+$/, '')}V${activeCampaign.version + 1}`.slice(
-        0,
-        24,
+      const nextVersion = activeCampaign.version + 1;
+      const activeCodes = campaigns
+        .filter((c) => c.status === 'active')
+        .map((c) => c.couponCode);
+      const v2Code = buildNextVersionCouponCode(
+        activeCampaign.couponCode,
+        nextVersion,
+        activeCodes,
       );
+      const v2Goal = `${activeCampaign.goal} (v${nextVersion})`;
+      const v2Offer = optimization.proposedV2Offer;
+      const v2Channel = optimization.proposedV2Channel;
+
+      let v2Content = buildDeterministicCampaignContent({
+        profile,
+        product: activeProduct,
+        targetSegmentName: activeCampaign.targetSegmentName,
+        couponCode: v2Code,
+        offer: v2Offer,
+        validityDays: activeCampaign.validityDays,
+      });
+
+      try {
+        const gen = await generateContent({
+          productId: activeCampaign.productId,
+          campaignName: optimization.proposedV2Title,
+          goal: v2Goal,
+          targetSegmentName: activeCampaign.targetSegmentName,
+          channel: v2Channel,
+          couponCode: v2Code,
+          offer: v2Offer,
+          validityDays: activeCampaign.validityDays,
+          refineAction: 'generate',
+          platformOnly: 'all',
+        });
+        v2Content = gen.content;
+      } catch {
+        // Keep the V2-offer deterministic copy if content generation fails transiently
+      }
+
       const created = await createCampaign({
         name: optimization.proposedV2Title,
-        goal: `${activeCampaign.goal} (v${activeCampaign.version + 1})`,
+        goal: v2Goal,
         productId: activeCampaign.productId,
         targetSegmentName: activeCampaign.targetSegmentName,
-        channel: optimization.proposedV2Channel,
+        channel: v2Channel,
         timingNote: activeCampaign.timingNote,
-        offer: optimization.proposedV2Offer,
+        offer: v2Offer,
         couponCode: v2Code,
         promoSpend: activeCampaign.promoSpend,
         validityDays: activeCampaign.validityDays,
         parentCampaignId: activeCampaign.id,
-        content: {
-          ...activeCampaign.content,
-          whatsapp: activeCampaign.content.whatsapp.replaceAll(activeCampaign.couponCode, v2Code),
-          instagram: activeCampaign.content.instagram.replaceAll(activeCampaign.couponCode, v2Code),
-          storefront: activeCampaign.content.storefront.replaceAll(
-            activeCampaign.couponCode,
-            v2Code,
-          ),
-          posterSubline: activeCampaign.content.posterSubline.replaceAll(
-            activeCampaign.couponCode,
-            v2Code,
-          ),
-          lastDayReminder: activeCampaign.content.lastDayReminder.replaceAll(
-            activeCampaign.couponCode,
-            v2Code,
-          ),
-        },
+        content: v2Content,
       });
       setSelectedCampaignId(created.id);
       setV2Msg(
-        `Created "${created.name}" (${created.couponCode}) while preserving v${activeCampaign.version} history.`,
+        `Created "${created.name}" (${created.couponCode} • ${describeOfferSummary(v2Offer, currency)}) while preserving v${activeCampaign.version} history.`,
       );
     } catch (err) {
       setOptError(err instanceof Error ? err.message : 'Unable to create v2 campaign.');
@@ -466,7 +492,8 @@ export function SalesImprovePage() {
             <div className="rounded-xl border border-[#E9E5ED] bg-[#F7F5F9] p-5 flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1.5 max-w-2xl">
                 <p className="text-[18px] font-bold text-[#020202]">
-                  Proposed: {optimization.proposedV2Title} ({optimization.proposedV2Channel})
+                  Proposed: {optimization.proposedV2Title} ({optimization.proposedV2Channel}) —{' '}
+                  {describeOfferSummary(optimization.proposedV2Offer, currency)}
                 </p>
                 <p className="text-[16px] leading-[1.5] text-[#5C5763]">
                   Profit Check: <strong className="text-[#020202]">{optimization.proposedV2Evaluation.safetyStatus}</strong> •{' '}

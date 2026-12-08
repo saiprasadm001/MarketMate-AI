@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, ShieldAlert } from 'lucide-react';
 import { evaluateOffer, formatCurrency } from '@shared/domain/profitEngine';
 import type {
@@ -62,6 +62,28 @@ export function ProfitCheckPanel({
   const [addonCost, setAddonCost] = useState<number>(40);
   const [minBasketValue, setMinBasketValue] = useState<number>(initialOffer?.minBasketValue ?? 0);
   const [promoSpend, setPromoSpend] = useState<number>(initialPromoSpend);
+
+  const lastSyncedPropIdRef = useRef<string | undefined>(selectedProductId);
+
+  useEffect(() => {
+    if (selectedProductId && selectedProductId !== lastSyncedPropIdRef.current) {
+      if (products.some((p) => p.id === selectedProductId)) {
+        lastSyncedPropIdRef.current = selectedProductId;
+        setProductId(selectedProductId);
+      }
+      return;
+    }
+    setProductId((prev) => (products.some((p) => p.id === prev) ? prev : products[0]?.id ?? ''));
+  }, [selectedProductId, products]);
+
+  useEffect(() => {
+    if (!initialOffer) return;
+    setOfferType(initialOffer.type);
+    if (initialOffer.percentageOff !== undefined) setPercentageOff(initialOffer.percentageOff);
+    if (initialOffer.flatAmountOff !== undefined) setFlatAmountOff(initialOffer.flatAmountOff);
+    if (initialOffer.bundlePrice !== undefined) setBundlePrice(initialOffer.bundlePrice);
+    setMinBasketValue(initialOffer.minBasketValue ?? 0);
+  }, [initialOffer]);
 
   const activeProduct = products.find((p) => p.id === productId) ?? products[0];
 

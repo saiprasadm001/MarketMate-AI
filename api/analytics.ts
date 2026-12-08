@@ -10,8 +10,11 @@ export default withApiAuth(
   },
   async ({ res, caller }) => {
     const repo = getRepository(caller);
-    const ws = await repo.getWorkspace();
-    const analytics = computeAnalytics(ws.campaigns, ws.redemptions, { isDemo: ws.isDemo });
+    const [campaigns, redemptions] = await Promise.all([
+      repo.getCampaigns(),
+      repo.getRedemptions(),
+    ]);
+    const analytics = computeAnalytics(campaigns, redemptions, { isDemo: repo.isDemo });
     sendJson(res, 200, { analytics });
   },
 );

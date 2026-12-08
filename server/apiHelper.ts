@@ -2,7 +2,7 @@ import { ZodError } from 'zod';
 import { resolveCallerContext, type CallerContext } from './auth.js';
 import { isOriginAllowed, sendJson, type ApiRequest, type ApiResponse } from './http.js';
 import { DomainError } from './repository.js';
-import { enforceRateLimit } from './rateLimit.js';
+import { enforceRateLimit, getClientIp } from './rateLimit.js';
 
 export interface ApiContext {
   req: ApiRequest;
@@ -55,15 +55,19 @@ export function withApiAuth(
     }
 
     if (options.rateLimit) {
-      const actor =
-        caller.mode === 'authenticated' ? caller.uid : `demo:${caller.demoSessionId}`;
+      // Enforce tenant-scoped limit for signed-in merchants, and BOTH trusted IP + session
+      // limits in Demo Mode so rotating X-Demo-Session-Id cannot bypass quotas.
+      const actorKeys =
+        caller.mode === 'authenticated'
+          ? [`auth:${caller.uid}`]
+          : [`ip:${getClientIp(req)}`, `demo:${caller.demoSessionId}`];
       const allowed = enforceRateLimit(
         req,
         res,
         options.rateLimit.scope,
         options.rateLimit.maxRequests,
         options.rateLimit.windowMs,
-        actor,
+        actorKeys,
       );
       if (!allowed) return;
     }

@@ -13,8 +13,11 @@ export default withApiAuth(
     const input = RecordRedemptionRequestSchema.parse(req.body);
     const repo = getRepository(caller);
     const redemption = await repo.recordRedemption(input);
-    const ws = await repo.getWorkspace();
-    const analytics = computeAnalytics(ws.campaigns, ws.redemptions, { isDemo: ws.isDemo });
+    const [campaigns, redemptions] = await Promise.all([
+      repo.getCampaigns(),
+      repo.getRedemptions(),
+    ]);
+    const analytics = computeAnalytics(campaigns, redemptions, { isDemo: repo.isDemo });
 
     sendJson(res, 201, { redemption, analytics });
   },

@@ -170,6 +170,82 @@ describe('API Security, Isolation, and Rate Limits', () => {
     expect(blocked.status).toBe(429);
     expect(blocked.headers['retry-after']).toBeDefined();
   });
+
+  it('prevents Demo Mode rate-limit bypass via rotating X-Demo-Session-Id or spoofed x-forwarded-for', async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const ok = await invoke(suggestionsHandler, {
+        method: 'POST',
+        headers: {
+          'x-marketmate-mode': 'demo',
+          'x-demo-session-id': `rotated-sess-${i}`,
+          'x-vercel-forwarded-for': '203.0.113.9',
+          // Spoofing x-forwarded-for per request must NOT evade x-vercel-forwarded-for
+          'x-forwarded-for': `198.51.100.${i}`,
+        },
+        body: { productId: 'prod-croissant' },
+      });
+      expect(ok.status).toBe(200);
+    }
+
+    const blocked = await invoke(suggestionsHandler, {
+      method: 'POST',
+      headers: {
+        'x-marketmate-mode': 'demo',
+        'x-demo-session-id': 'rotated-sess-20',
+        'x-vercel-forwarded-for': '203.0.113.9',
+        'x-forwarded-for': '198.51.100.200',
+      },
+      body: { productId: 'prod-croissant' },
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers['x-ratelimit-remaining']).toBe('0');
+  });
+
+  it('protects product and active coupon integrity with 409 conflicts and safe archiving', async () => {
+    // Seed croissant is linked to camp-demo-1; deleting it must return 409
+    const delLinked = await invoke(productsHandler, {
+      method: 'DELETE',
+      headers: demoHeaders('integrity-1'),
+      query: { id: 'prod-croissant' },
+    });
+    expect(delLinked.status).toBe(409);
+
+    // Archiving a linked product succeeds (200) and preserves history
+    const archiveRes = await invoke(productsHandler, {
+      method: 'PATCH',
+      headers: demoHeaders('integrity-1'),
+      query: { id: 'prod-croissant' },
+      body: { active: false },
+    });
+    expect(archiveRes.status).toBe(200);
+    expect((archiveRes.body.product as { active: boolean }).active).toBe(false);
+
+    // Duplicate active coupon code in the same shop returns 409
+    const dupRes = await invoke(campaignsHandler, {
+      method: 'POST',
+      headers: demoHeaders('integrity-1'),
+      body: {
+        name: 'Duplicate Code Attempt',
+        goal: 'Test duplicate active code block',
+        productId: 'prod-croissant',
+        targetSegmentName: 'Walk-ins',
+        channel: 'WhatsApp',
+        offer: { type: 'percentage', percentageOff: 10, minBasketValue: 185 },
+        couponCode: 'BREW40', // already active in demo seed
+        promoSpend: 0,
+        validityDays: 7,
+        content: {
+          whatsapp: 'Use BREW40 today',
+          instagram: 'Use BREW40 on IG',
+          storefront: 'Counter code BREW40',
+          posterHeadline: 'BREW40',
+          posterSubline: 'Use BREW40',
+          lastDayReminder: 'Last day BREW40',
+        },
+      },
+    });
+    expect(dupRes.status).toBe(409);
+  });
 });
 
 describe('API End-to-End Closed-Loop Workflow (Demo Mode + Fallback AI)', () => {

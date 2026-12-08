@@ -452,6 +452,7 @@ export function ShopPage() {
                           {item.name}
                         </h3>
                         <Badge tone="neutral">{item.category}</Badge>
+                        {!item.active && <Badge tone="neutral">Archived</Badge>}
                         <Badge
                           tone={
                             margin.safetyStatus === 'Healthy'
@@ -495,6 +496,27 @@ export function ShopPage() {
                       >
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                         <span>Edit</span>
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        aria-label={item.active ? `Archive ${item.name}` : `Reactivate ${item.name}`}
+                        onClick={() =>
+                          void updateProduct(item.id, { active: !item.active })
+                            .then(() =>
+                              setProdStatus(
+                                item.active
+                                  ? `Archived "${item.name}". Past campaigns stay intact.`
+                                  : `Reactivated "${item.name}".`,
+                              ),
+                            )
+                            .catch((err) =>
+                              setProdError(
+                                err instanceof Error ? err.message : 'Unable to update product status.',
+                              ),
+                            )
+                        }
+                      >
+                        <span>{item.active ? 'Archive' : 'Reactivate'}</span>
                       </Button>
                       {confirmDeleteId === item.id ? (
                         <div className="flex items-center gap-1.5">

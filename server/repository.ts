@@ -62,7 +62,14 @@ export class DomainError extends Error {
 }
 
 export interface WorkspaceRepository {
+  readonly isDemo: boolean;
   getWorkspace(): Promise<StoredWorkspace>;
+  getProfile(): Promise<BusinessProfile | null>;
+  getProduct(productId: string): Promise<ProductItem | null>;
+  getCampaign(campaignId: string): Promise<Campaign | null>;
+  getCampaigns(): Promise<Campaign[]>;
+  getRedemptions(): Promise<CouponRedemption[]>;
+  getRedemptionsByCampaign(campaignId: string): Promise<CouponRedemption[]>;
   resetDemo?(): Promise<StoredWorkspace>;
   saveProfile(input: BusinessProfileInput): Promise<BusinessProfile>;
   createProduct(input: ProductItemInput): Promise<ProductItem>;
@@ -101,6 +108,7 @@ function getOrSeedDemoSession(sessionId: string): StoredWorkspace {
 }
 
 class DemoRepository implements WorkspaceRepository {
+  readonly isDemo = true;
   private readonly sessionId: string;
 
   constructor(sessionId: string) {
@@ -110,6 +118,38 @@ class DemoRepository implements WorkspaceRepository {
   async getWorkspace(): Promise<StoredWorkspace> {
     const store = getOrSeedDemoSession(this.sessionId);
     return structuredClone(store);
+  }
+
+  async getProfile(): Promise<BusinessProfile | null> {
+    const store = getOrSeedDemoSession(this.sessionId);
+    return store.profile ? structuredClone(store.profile) : null;
+  }
+
+  async getProduct(productId: string): Promise<ProductItem | null> {
+    const store = getOrSeedDemoSession(this.sessionId);
+    const prod = store.products.find((p) => p.id === productId);
+    return prod ? structuredClone(prod) : null;
+  }
+
+  async getCampaign(campaignId: string): Promise<Campaign | null> {
+    const store = getOrSeedDemoSession(this.sessionId);
+    const camp = store.campaigns.find((c) => c.id === campaignId);
+    return camp ? structuredClone(camp) : null;
+  }
+
+  async getCampaigns(): Promise<Campaign[]> {
+    const store = getOrSeedDemoSession(this.sessionId);
+    return structuredClone(store.campaigns);
+  }
+
+  async getRedemptions(): Promise<CouponRedemption[]> {
+    const store = getOrSeedDemoSession(this.sessionId);
+    return structuredClone(store.redemptions);
+  }
+
+  async getRedemptionsByCampaign(campaignId: string): Promise<CouponRedemption[]> {
+    const store = getOrSeedDemoSession(this.sessionId);
+    return structuredClone(store.redemptions.filter((r) => r.campaignId === campaignId));
   }
 
   async resetDemo(): Promise<StoredWorkspace> {
@@ -169,6 +209,12 @@ class DemoRepository implements WorkspaceRepository {
     const exists = store.products.some((p) => p.id === productId);
     if (!exists) {
       throw new DomainError(404, 'Product not found');
+    }
+    if (store.campaigns.some((c) => c.productId === productId)) {
+      throw new DomainError(
+        409,
+        'Cannot delete a product linked to existing campaigns or sales history. Archive it instead.',
+      );
     }
     store.products = store.products.filter((p) => p.id !== productId);
   }
@@ -245,6 +291,7 @@ function stripUndefinedDeep<T>(value: T): T {
 
 // --- Firestore Repository (strict ownerUid isolation for authenticated users) ---
 class FirestoreRepository implements WorkspaceRepository {
+  readonly isDemo = false;
   private readonly uid: string;
 
   constructor(uid: string) {
@@ -261,6 +308,64 @@ class FirestoreRepository implements WorkspaceRepository {
 
   private workspaceRef() {
     return this.db.collection('workspaces').doc(this.uid);
+  }
+
+  async getProfile(): Promise<BusinessProfile | null> {
+    const wsSnap = await this.workspaceRef().get();
+    const wsData = wsSnap.data();
+    if (!wsData?.profile) return null;
+    const parsed = BusinessProfileSchema.safeParse(wsData.profile);
+    return parsed.success && parsed.data.ownerUid === this.uid ? parsed.data : null;
+  }
+
+  async getProduct(productId: string): Promise<ProductItem | null> {
+    const snap = await this.workspaceRef().collection('products').doc(productId).get();
+    if (!snap.exists) return null;
+    const parsed = ProductItemSchema.safeParse(snap.data());
+    return parsed.success && parsed.data.ownerUid === this.uid ? parsed.data : null;
+  }
+
+  async getCampaign(campaignId: string): Promise<Campaign | null> {
+    const snap = await this.workspaceRef().collection('campaigns').doc(campaignId).get();
+    if (!snap.exists) return null;
+    const parsed = CampaignSchema.safeParse(snap.data());
+    return parsed.success && parsed.data.ownerUid === this.uid ? parsed.data : null;
+  }
+
+  async getCampaigns(): Promise<Campaign[]> {
+    const campSnap = await this.workspaceRef()
+      .collection('campaigns')
+      .where('ownerUid', '==', this.uid)
+      .get();
+    return campSnap.docs
+      .map((d) => CampaignSchema.safeParse(d.data()))
+      .filter((r) => r.success && r.data.ownerUid === this.uid)
+      .map((r) => (r as { success: true; data: Campaign }).data)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async getRedemptions(): Promise<CouponRedemption[]> {
+    const redSnap = await this.workspaceRef()
+      .collection('redemptions')
+      .where('ownerUid', '==', this.uid)
+      .get();
+    return redSnap.docs
+      .map((d) => CouponRedemptionSchema.safeParse(d.data()))
+      .filter((r) => r.success && r.data.ownerUid === this.uid)
+      .map((r) => (r as { success: true; data: CouponRedemption }).data)
+      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+  }
+
+  async getRedemptionsByCampaign(campaignId: string): Promise<CouponRedemption[]> {
+    const redSnap = await this.workspaceRef()
+      .collection('redemptions')
+      .where('campaignId', '==', campaignId)
+      .get();
+    return redSnap.docs
+      .map((d) => CouponRedemptionSchema.safeParse(d.data()))
+      .filter((r) => r.success && r.data.ownerUid === this.uid)
+      .map((r) => (r as { success: true; data: CouponRedemption }).data)
+      .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
   }
 
   async getWorkspace(): Promise<StoredWorkspace> {
@@ -339,15 +444,15 @@ class FirestoreRepository implements WorkspaceRepository {
   }
 
   async createProduct(input: ProductItemInput): Promise<ProductItem> {
-    const ws = await this.getWorkspace();
-    if (!ws.profile) {
+    const profile = await this.getProfile();
+    if (!profile) {
       throw new DomainError(400, 'Create your business profile before adding products');
     }
     const id = `prod-${crypto.randomUUID().slice(0, 8)}`;
     const product = ProductItemSchema.parse({
       id,
       ownerUid: this.uid,
-      businessId: ws.profile.id,
+      businessId: profile.id,
       ...input,
       schemaVersion: SCHEMA_VERSION,
       updatedAt: new Date().toISOString(),
@@ -388,6 +493,17 @@ class FirestoreRepository implements WorkspaceRepository {
     if (existing.ownerUid !== this.uid) {
       throw new DomainError(403, 'Access denied');
     }
+    const linkedCampaigns = await this.workspaceRef()
+      .collection('campaigns')
+      .where('productId', '==', productId)
+      .get();
+    const hasLinked = linkedCampaigns.docs.some((d) => d.data()?.ownerUid === this.uid);
+    if (hasLinked) {
+      throw new DomainError(
+        409,
+        'Cannot delete a product linked to existing campaigns or sales history. Archive it instead.',
+      );
+    }
     await docRef.delete();
   }
 
@@ -403,16 +519,36 @@ class FirestoreRepository implements WorkspaceRepository {
   }
 
   async createCampaign(input: CreateCampaignRecordInput): Promise<Campaign> {
-    const ws = await this.getWorkspace();
-    if (!ws.profile) {
+    const normalizedCode = input.couponCode.trim().toUpperCase();
+    const [profile, product, matchedCodeSnap, parentCampaign] = await Promise.all([
+      this.getProfile(),
+      this.getProduct(input.productId),
+      this.workspaceRef().collection('campaigns').where('couponCode', '==', normalizedCode).get(),
+      input.parentCampaignId ? this.getCampaign(input.parentCampaignId) : Promise.resolve(null),
+    ]);
+
+    if (!profile) {
       throw new DomainError(400, 'Create your business profile before creating a campaign');
     }
-    const product = ws.products.find((p) => p.id === input.productId);
     if (!product || product.ownerUid !== this.uid) {
       throw new DomainError(404, 'Selected product not found in your shop');
     }
 
-    const campaign = buildValidatedCampaign(this.uid, ws.profile, product, ws.campaigns, input);
+    const existingForValidation: Campaign[] = matchedCodeSnap.docs
+      .map((d) => CampaignSchema.safeParse(d.data()))
+      .filter((r) => r.success && r.data.ownerUid === this.uid)
+      .map((r) => (r as { success: true; data: Campaign }).data);
+    if (parentCampaign && !existingForValidation.some((c) => c.id === parentCampaign.id)) {
+      existingForValidation.push(parentCampaign);
+    }
+
+    const campaign = buildValidatedCampaign(
+      this.uid,
+      profile,
+      product,
+      existingForValidation,
+      input,
+    );
     await this.workspaceRef().collection('campaigns').doc(campaign.id).set(stripUndefinedDeep(campaign));
     return campaign;
   }
@@ -437,20 +573,22 @@ class FirestoreRepository implements WorkspaceRepository {
   }
 
   async recordRedemption(input: RecordRedemptionRecordInput): Promise<CouponRedemption> {
-    const ws = await this.getWorkspace();
-    if (!ws.profile) {
+    const [profile, campaign] = await Promise.all([
+      this.getProfile(),
+      this.getCampaign(input.campaignId),
+    ]);
+    if (!profile) {
       throw new DomainError(400, 'Business profile not found');
     }
-    const campaign = ws.campaigns.find((c) => c.id === input.campaignId);
     if (!campaign || campaign.ownerUid !== this.uid) {
       throw new DomainError(404, 'Campaign not found');
     }
-    const product = ws.products.find((p) => p.id === campaign.productId);
+    const product = await this.getProduct(campaign.productId);
     if (!product || product.ownerUid !== this.uid) {
       throw new DomainError(404, 'Product linked to this campaign was not found');
     }
 
-    const redemption = buildValidatedRedemption(this.uid, ws.profile.id, campaign, product, input);
+    const redemption = buildValidatedRedemption(this.uid, profile.id, campaign, product, input);
     await this.workspaceRef().collection('redemptions').doc(redemption.id).set(stripUndefinedDeep(redemption));
     return redemption;
   }
@@ -477,6 +615,20 @@ function buildValidatedCampaign(
     throw new DomainError(
       400,
       'Loss-making offers require an explicit override reason (at least 5 characters) or a safer offer.',
+    );
+  }
+
+  const normalizedCode = input.couponCode.trim().toUpperCase();
+  const duplicateActive = existingCampaigns.some(
+    (c) =>
+      c.ownerUid === ownerUid &&
+      c.status === 'active' &&
+      c.couponCode.trim().toUpperCase() === normalizedCode,
+  );
+  if (duplicateActive) {
+    throw new DomainError(
+      409,
+      `Coupon code "${normalizedCode}" is already active in your shop. Pause or complete that campaign, or use a unique code.`,
     );
   }
 

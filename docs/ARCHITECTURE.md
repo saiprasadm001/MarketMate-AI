@@ -61,7 +61,7 @@ All persisted Firestore documents include `schemaVersion: 1` and `ownerUid: stri
 - **Authenticated Mode:** Client signs in via Firebase Auth and attaches `Authorization: Bearer <Firebase ID Token>`. Server verifies token via `firebase-admin` `auth().verifyIdToken(token)` and extracts `uid`.
 - **Owner-Level Isolation:** Every repository read/update/delete queries or verifies `doc.ownerUid === uid`. Cross-tenant IDs return `403`/`404` without leaking existence or internal details.
 - **Firestore Security Rules (`firestore.rules`):** Default deny-all for direct client access when server API handles persistence, or strict `request.auth.uid == resource.data.ownerUid` defence-in-depth.
-- **Rate Limiting Scope:** `server/rateLimit.ts` enforces sliding-window limits in-memory per warm serverless function instance (free, zero external accounts). In multi-instance production on Vercel, pair with Vercel WAF/Firewall rules or an optional free-tier distributed store (e.g., Upstash Redis) for global cross-container enforcement.
+- **Rate Limiting Scope:** `server/rateLimit.ts` enforces sliding-window limits in-memory per warm serverless function instance (free, zero external accounts). Authenticated callers are keyed by `auth:<uid>`, while Demo Mode enforces **both** trusted platform IP (`x-vercel-forwarded-for` / Node socket address—never trusting client-spoofed `x-forwarded-for`) and `demo:<sessionId>`. In multi-instance production on Vercel, pair with Vercel WAF/Firewall rules or an optional free-tier distributed store (e.g., Upstash Redis) for global cross-container enforcement.
 
 ---
 
@@ -70,8 +70,8 @@ All persisted Firestore documents include `schemaVersion: 1` and `ownerUid: stri
 1. Validate request payload with Zod and verify caller identity/rate limit.
 2. Build a concise system + data-isolated prompt (user text enclosed as untrusted data fields; rules forbid inventing prices, stock, testimonials, or guarantees).
 3. Check in-memory bounded TTL cache keyed by `(scopeUid, endpoint, normalizedInputHash)` — tenant-isolated so Merchant A never receives Merchant B's cached copy.
-4. If `GEMINI_API_KEY` is present, call `@google/genai` (`GEMINI_MODEL`) with JSON response schema and a strict timeout (e.g. 12s).
-5. Parse and validate JSON output with Zod. If missing key, timeout, error, or invalid schema, invoke the deterministic rule-based fallback generator.
+4. If `GEMINI_API_KEY` is present, reuse a cached `GoogleGenAI` client (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`, with transient `503` overload retry onto `gemini-3.5-flash`), request JSON output matching a strict response schema, and enforce a `16s` timeout using `AbortController` with timer cleanup.
+5. Parse and validate JSON output with Zod. If missing key, timeout, error, or invalid schema, invoke the deterministic rule-based fallback generator (without caching transient fallbacks; `setCached` prunes expired entries before active FIFO eviction).
 6. Re-run any proposed offers through `shared/domain/profitEngine.ts` before returning.
 7. Return payload tagged with `aiSource: 'live' | 'fallback'` so the UI accurately labels the source.
 
@@ -116,7 +116,7 @@ All persisted Firestore documents include `schemaVersion: 1` and `ownerUid: stri
 
 Required only for live AI / real-account persistence (Demo Mode + deterministic fallback work with zero config):
 - `GEMINI_API_KEY` (server-only)
-- `GEMINI_MODEL` (default `gemini-2.5-flash`)
+- `GEMINI_MODEL` (default `gemini-3.5-flash-lite`)
 - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (server-only)
 - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` (client public config)
-- `ALLOWED_ORIGINS`, `APP_SESSION_SECRET`, `DEFAULT_MARGIN_FLOOR_PCT`
+- `ALLOWED_ORIGINS` (server-only comma-separated production origin allowlist)

@@ -12,18 +12,21 @@ export default withApiAuth(
   async ({ req, res, caller }) => {
     const input = GenerateSuggestionsRequestSchema.parse(req.body);
     const repo = getRepository(caller);
-    const ws = await repo.getWorkspace();
+    const [profile, product, redemptions] = await Promise.all([
+      repo.getProfile(),
+      repo.getProduct(input.productId),
+      repo.getRedemptions(),
+    ]);
 
-    if (!ws.profile) {
+    if (!profile) {
       throw new DomainError(400, 'Complete your shop profile before generating suggestions');
     }
-    const product = ws.products.find((p) => p.id === input.productId);
     if (!product) {
       throw new DomainError(404, 'Product not found in your shop');
     }
 
     const scopeId = caller.mode === 'authenticated' ? caller.uid : `demo:${caller.demoSessionId}`;
-    const result = await generateSuggestionsWithAI(scopeId, ws.profile, product, ws.redemptions);
+    const result = await generateSuggestionsWithAI(scopeId, profile, product, redemptions);
     await repo.saveSegments(result.segments);
 
     sendJson(res, 200, result);

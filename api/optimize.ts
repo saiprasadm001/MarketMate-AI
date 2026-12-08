@@ -12,16 +12,21 @@ export default withApiAuth(
   async ({ req, res, caller }) => {
     const input = OptimizeCampaignRequestSchema.parse(req.body);
     const repo = getRepository(caller);
-    const ws = await repo.getWorkspace();
+    const [profile, campaign] = await Promise.all([
+      repo.getProfile(),
+      repo.getCampaign(input.campaignId),
+    ]);
 
-    if (!ws.profile) {
+    if (!profile) {
       throw new DomainError(400, 'Business profile not found');
     }
-    const campaign = ws.campaigns.find((c) => c.id === input.campaignId);
     if (!campaign) {
       throw new DomainError(404, 'Campaign not found');
     }
-    const product = ws.products.find((p) => p.id === campaign.productId);
+    const [product, campaignRedemptions] = await Promise.all([
+      repo.getProduct(campaign.productId),
+      repo.getRedemptionsByCampaign(campaign.id),
+    ]);
     if (!product) {
       throw new DomainError(404, 'Product linked to campaign was not found');
     }
@@ -29,9 +34,9 @@ export default withApiAuth(
     const scopeId = caller.mode === 'authenticated' ? caller.uid : `demo:${caller.demoSessionId}`;
     const optimization = await generateOptimizationWithAI(
       scopeId,
-      ws.profile,
+      profile,
       campaign,
-      ws.redemptions,
+      campaignRedemptions,
       product,
     );
 
