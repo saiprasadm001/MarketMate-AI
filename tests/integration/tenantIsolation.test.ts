@@ -267,4 +267,43 @@ describe('FirestoreRepository — strict tenant isolation', () => {
     const completed = await repoA.updateCampaignStatus(campA.id, 'completed');
     expect(completed.status).toBe('completed');
   });
+
+  it('persists DemoRepository state across separate serverless handler instances without leaking across sessions or tenants', async () => {
+    const { getRepository } = await import('../../server/repository');
+
+    // Simulate /api/products instance creating a product in Demo Session A
+    const demoProductsInstance = getRepository({
+      ok: true,
+      mode: 'demo',
+      uid: 'demo-merchant',
+      demoSessionId: 'demo-session-alpha',
+    });
+    const createdProduct = await demoProductsInstance.createProduct({
+      name: 'Cross-Lambda Croissant',
+      category: 'Pastry',
+      sellingPrice: 180,
+      unitCost: 65,
+      description: 'Fresh test item',
+      active: true,
+    });
+
+    // Simulate a separate /api/suggestions or /api/workspace serverless instance
+    const demoSuggestionsInstance = getRepository({
+      ok: true,
+      mode: 'demo',
+      uid: 'demo-merchant',
+      demoSessionId: 'demo-session-alpha',
+    });
+    const fetchedProduct = await demoSuggestionsInstance.getProduct(createdProduct.id);
+    expect(fetchedProduct?.name).toBe('Cross-Lambda Croissant');
+
+    // Different Demo session ID stays completely isolated
+    const demoSessionB = getRepository({
+      ok: true,
+      mode: 'demo',
+      uid: 'demo-merchant',
+      demoSessionId: 'demo-session-beta',
+    });
+    expect(await demoSessionB.getProduct(createdProduct.id)).toBeNull();
+  });
 });

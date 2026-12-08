@@ -81,11 +81,27 @@ export interface WorkspaceRepository {
   recordRedemption(input: RecordRedemptionRecordInput): Promise<CouponRedemption>;
 }
 
-// --- Isolated Demo Session Store (never touches Firestore or authenticated users) ---
+// --- Isolated Demo Session Store (separate from real user `workspaces/{uid}` docs) ---
+// Uses an isolated server-only Firestore collection (`demoSessions/{sessionId}`) when Firebase Admin
+// is configured so separate serverless API routes share Demo state across requests and page reloads;
+// falls back to the in-memory Map in local/test or unconfigured deployments.
 const demoSessions = new Map<string, StoredWorkspace>();
 const MAX_DEMO_SESSIONS = 200;
+const DEMO_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
-function getOrSeedDemoSession(sessionId: string): StoredWorkspace {
+function buildSeededDemoWorkspace(): StoredWorkspace {
+  const seed = createDemoWorkspaceSeed();
+  return {
+    isDemo: true,
+    profile: seed.profile,
+    products: [...seed.products],
+    segments: [...seed.segments],
+    campaigns: [...seed.campaigns],
+    redemptions: [...seed.redemptions],
+  };
+}
+
+function getOrSeedInMemoryDemoSession(sessionId: string): StoredWorkspace {
   const existing = demoSessions.get(sessionId);
   if (existing) return existing;
 
@@ -94,17 +110,48 @@ function getOrSeedDemoSession(sessionId: string): StoredWorkspace {
     if (oldestKey) demoSessions.delete(oldestKey);
   }
 
-  const seed = createDemoWorkspaceSeed();
-  const initial: StoredWorkspace = {
-    isDemo: true,
-    profile: seed.profile,
-    products: [...seed.products],
-    segments: [...seed.segments],
-    campaigns: [...seed.campaigns],
-    redemptions: [...seed.redemptions],
-  };
+  const initial = buildSeededDemoWorkspace();
   demoSessions.set(sessionId, initial);
   return initial;
+}
+
+async function loadDemoSession(sessionId: string): Promise<StoredWorkspace> {
+  const db = getServerFirestore();
+  if (!db) {
+    return getOrSeedInMemoryDemoSession(sessionId);
+  }
+
+  const docRef = db.collection('demoSessions').doc(sessionId);
+  const snap = await docRef.get();
+  const data = snap.data() as { expiresAtMs?: number; workspace?: StoredWorkspace } | undefined;
+  if (snap.exists && data?.workspace && (!data.expiresAtMs || data.expiresAtMs > Date.now())) {
+    return data.workspace;
+  }
+
+  const initial = buildSeededDemoWorkspace();
+  await docRef.set(
+    stripUndefinedDeep({
+      workspace: initial,
+      expiresAtMs: Date.now() + DEMO_SESSION_TTL_MS,
+      updatedAt: new Date().toISOString(),
+    }),
+  );
+  return initial;
+}
+
+async function saveDemoSession(sessionId: string, store: StoredWorkspace): Promise<void> {
+  const db = getServerFirestore();
+  if (!db) {
+    return;
+  }
+
+  await db.collection('demoSessions').doc(sessionId).set(
+    stripUndefinedDeep({
+      workspace: store,
+      expiresAtMs: Date.now() + DEMO_SESSION_TTL_MS,
+      updatedAt: new Date().toISOString(),
+    }),
+  );
 }
 
 class DemoRepository implements WorkspaceRepository {
@@ -116,49 +163,56 @@ class DemoRepository implements WorkspaceRepository {
   }
 
   async getWorkspace(): Promise<StoredWorkspace> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     return structuredClone(store);
   }
 
   async getProfile(): Promise<BusinessProfile | null> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     return store.profile ? structuredClone(store.profile) : null;
   }
 
   async getProduct(productId: string): Promise<ProductItem | null> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     const prod = store.products.find((p) => p.id === productId);
     return prod ? structuredClone(prod) : null;
   }
 
   async getCampaign(campaignId: string): Promise<Campaign | null> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     const camp = store.campaigns.find((c) => c.id === campaignId);
     return camp ? structuredClone(camp) : null;
   }
 
   async getCampaigns(): Promise<Campaign[]> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     return structuredClone(store.campaigns);
   }
 
   async getRedemptions(): Promise<CouponRedemption[]> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     return structuredClone(store.redemptions);
   }
 
   async getRedemptionsByCampaign(campaignId: string): Promise<CouponRedemption[]> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     return structuredClone(store.redemptions.filter((r) => r.campaignId === campaignId));
   }
 
   async resetDemo(): Promise<StoredWorkspace> {
     demoSessions.delete(this.sessionId);
-    return this.getWorkspace();
+    const initial = buildSeededDemoWorkspace();
+    const db = getServerFirestore();
+    if (!db) {
+      demoSessions.set(this.sessionId, initial);
+      return structuredClone(initial);
+    }
+    await saveDemoSession(this.sessionId, initial);
+    return structuredClone(initial);
   }
 
   async saveProfile(input: BusinessProfileInput): Promise<BusinessProfile> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     const now = new Date().toISOString();
     const profile: BusinessProfile = {
       id: store.profile?.id ?? 'demo-shop',
@@ -168,11 +222,12 @@ class DemoRepository implements WorkspaceRepository {
       updatedAt: now,
     };
     store.profile = BusinessProfileSchema.parse(profile);
+    await saveDemoSession(this.sessionId, store);
     return structuredClone(store.profile);
   }
 
   async createProduct(input: ProductItemInput): Promise<ProductItem> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     if (!store.profile) {
       throw new DomainError(400, 'Create a business profile before adding products');
     }
@@ -185,11 +240,12 @@ class DemoRepository implements WorkspaceRepository {
       updatedAt: new Date().toISOString(),
     });
     store.products.push(product);
+    await saveDemoSession(this.sessionId, store);
     return structuredClone(product);
   }
 
   async updateProduct(productId: string, input: Partial<ProductItemInput>): Promise<ProductItem> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     const idx = store.products.findIndex((p) => p.id === productId);
     if (idx === -1) {
       throw new DomainError(404, 'Product not found');
@@ -201,11 +257,12 @@ class DemoRepository implements WorkspaceRepository {
       updatedAt: new Date().toISOString(),
     });
     store.products[idx] = updated;
+    await saveDemoSession(this.sessionId, store);
     return structuredClone(updated);
   }
 
   async deleteProduct(productId: string): Promise<void> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     const exists = store.products.some((p) => p.id === productId);
     if (!exists) {
       throw new DomainError(404, 'Product not found');
@@ -217,15 +274,17 @@ class DemoRepository implements WorkspaceRepository {
       );
     }
     store.products = store.products.filter((p) => p.id !== productId);
+    await saveDemoSession(this.sessionId, store);
   }
 
   async saveSegments(segments: AudienceSegment[]): Promise<void> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     store.segments = structuredClone(segments);
+    await saveDemoSession(this.sessionId, store);
   }
 
   async createCampaign(input: CreateCampaignRecordInput): Promise<Campaign> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     if (!store.profile) {
       throw new DomainError(400, 'Create a business profile before creating a campaign');
     }
@@ -236,11 +295,12 @@ class DemoRepository implements WorkspaceRepository {
 
     const campaign = buildValidatedCampaign(DEMO_OWNER_UID, store.profile, product, store.campaigns, input);
     store.campaigns.unshift(campaign);
+    await saveDemoSession(this.sessionId, store);
     return structuredClone(campaign);
   }
 
   async updateCampaignStatus(campaignId: string, status: CampaignStatus): Promise<Campaign> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     const idx = store.campaigns.findIndex((c) => c.id === campaignId);
     if (idx === -1) {
       throw new DomainError(404, 'Campaign not found');
@@ -250,11 +310,12 @@ class DemoRepository implements WorkspaceRepository {
       status,
       updatedAt: new Date().toISOString(),
     };
+    await saveDemoSession(this.sessionId, store);
     return structuredClone(store.campaigns[idx]);
   }
 
   async recordRedemption(input: RecordRedemptionRecordInput): Promise<CouponRedemption> {
-    const store = getOrSeedDemoSession(this.sessionId);
+    const store = await loadDemoSession(this.sessionId);
     if (!store.profile) {
       throw new DomainError(400, 'Business profile not found');
     }
@@ -269,6 +330,7 @@ class DemoRepository implements WorkspaceRepository {
 
     const redemption = buildValidatedRedemption(DEMO_OWNER_UID, store.profile.id, campaign, product, input);
     store.redemptions.unshift(redemption);
+    await saveDemoSession(this.sessionId, store);
     return structuredClone(redemption);
   }
 }
