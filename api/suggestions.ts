@@ -1,0 +1,31 @@
+import { GenerateSuggestionsRequestSchema } from '../shared/schemas/api';
+import { withApiAuth } from '../server/apiHelper';
+import { generateSuggestionsWithAI } from '../server/geminiService';
+import { sendJson } from '../server/http';
+import { DomainError, getRepository } from '../server/repository';
+
+export default withApiAuth(
+  {
+    methods: ['POST'],
+    rateLimit: { scope: 'ai', maxRequests: 20, windowMs: 60_000 },
+  },
+  async ({ req, res, caller }) => {
+    const input = GenerateSuggestionsRequestSchema.parse(req.body);
+    const repo = getRepository(caller);
+    const ws = await repo.getWorkspace();
+
+    if (!ws.profile) {
+      throw new DomainError(400, 'Complete your shop profile before generating suggestions');
+    }
+    const product = ws.products.find((p) => p.id === input.productId);
+    if (!product) {
+      throw new DomainError(404, 'Product not found in your shop');
+    }
+
+    const scopeId = caller.mode === 'authenticated' ? caller.uid : `demo:${caller.demoSessionId}`;
+    const result = await generateSuggestionsWithAI(scopeId, ws.profile, product, ws.redemptions);
+    await repo.saveSegments(result.segments);
+
+    sendJson(res, 200, result);
+  },
+);

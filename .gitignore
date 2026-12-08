@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+dist-ssr/
+.vercel/
+coverage/
+playwright-report/
+test-results/
+
+# Environment & secrets (never commit credentials)
+.env
+.env.local
+.env.*.local
+*.pem
+*service-account*.json
+firebase-adminsdk*.json
+
+# Local runtime & editor artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

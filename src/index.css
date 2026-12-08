@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root {
+  --mm-purple: #C268ED;
+  --mm-purple-soft: #F3E2FC;
+  --mm-white: #FFFFFF;
+  --mm-black: #020202;
+  --mm-green: #88D95D;
+  --mm-green-soft: #E8F8DF;
+  --mm-orange: #F49738;
+  --mm-orange-soft: #FDEBD7;
+  --mm-bg: #F7F5F9;
+  --mm-border: #E9E5ED;
+  --mm-muted: #5C5763;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  body {
+    margin: 0;
+    font-family: 'Darker Grotesque', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    font-weight: 600;
+    background-color: var(--mm-bg);
+    color: var(--mm-black);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* High-contrast accessible focus ring across all interactive elements */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid #020202;
+    outline-offset: 2px;
+  }
+}
