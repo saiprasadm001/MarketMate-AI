@@ -227,6 +227,22 @@ class DemoRepository implements WorkspaceRepository {
   }
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (entry !== undefined) {
+        cleaned[key] = stripUndefinedDeep(entry);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
+}
+
 // --- Firestore Repository (strict ownerUid isolation for authenticated users) ---
 class FirestoreRepository implements WorkspaceRepository {
   private readonly uid: string;
@@ -312,11 +328,11 @@ class FirestoreRepository implements WorkspaceRepository {
     });
 
     await wsRef.set(
-      {
+      stripUndefinedDeep({
         ownerUid: this.uid,
         profile,
         schemaVersion: SCHEMA_VERSION,
-      },
+      }),
       { merge: true },
     );
     return profile;
@@ -337,7 +353,7 @@ class FirestoreRepository implements WorkspaceRepository {
       updatedAt: new Date().toISOString(),
     });
 
-    await this.workspaceRef().collection('products').doc(id).set(product);
+    await this.workspaceRef().collection('products').doc(id).set(stripUndefinedDeep(product));
     return product;
   }
 
@@ -358,7 +374,7 @@ class FirestoreRepository implements WorkspaceRepository {
       ownerUid: this.uid,
       updatedAt: new Date().toISOString(),
     });
-    await docRef.set(updated);
+    await docRef.set(stripUndefinedDeep(updated));
     return updated;
   }
 
@@ -377,11 +393,11 @@ class FirestoreRepository implements WorkspaceRepository {
 
   async saveSegments(segments: AudienceSegment[]): Promise<void> {
     await this.workspaceRef().set(
-      {
+      stripUndefinedDeep({
         ownerUid: this.uid,
         segments,
         schemaVersion: SCHEMA_VERSION,
-      },
+      }),
       { merge: true },
     );
   }
@@ -397,7 +413,7 @@ class FirestoreRepository implements WorkspaceRepository {
     }
 
     const campaign = buildValidatedCampaign(this.uid, ws.profile, product, ws.campaigns, input);
-    await this.workspaceRef().collection('campaigns').doc(campaign.id).set(campaign);
+    await this.workspaceRef().collection('campaigns').doc(campaign.id).set(stripUndefinedDeep(campaign));
     return campaign;
   }
 
@@ -416,7 +432,7 @@ class FirestoreRepository implements WorkspaceRepository {
       status,
       updatedAt: new Date().toISOString(),
     };
-    await docRef.set(updated);
+    await docRef.set(stripUndefinedDeep(updated));
     return updated;
   }
 
@@ -435,7 +451,7 @@ class FirestoreRepository implements WorkspaceRepository {
     }
 
     const redemption = buildValidatedRedemption(this.uid, ws.profile.id, campaign, product, input);
-    await this.workspaceRef().collection('redemptions').doc(redemption.id).set(redemption);
+    await this.workspaceRef().collection('redemptions').doc(redemption.id).set(stripUndefinedDeep(redemption));
     return redemption;
   }
 }

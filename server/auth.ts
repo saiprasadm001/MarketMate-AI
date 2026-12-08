@@ -27,6 +27,7 @@ export function isFirebaseAdminConfigured(): boolean {
 }
 
 let cachedApp: App | null = null;
+let firestoreConfigured = false;
 
 export function getFirebaseAdminApp(): App | null {
   const cfg = readFirebaseAdminConfig();
@@ -52,7 +53,16 @@ export function getFirebaseAdminApp(): App | null {
 export function getServerFirestore(): Firestore | null {
   const app = getFirebaseAdminApp();
   if (!app) return null;
-  return getFirestore(app);
+  const db = getFirestore(app);
+  if (!firestoreConfigured) {
+    firestoreConfigured = true;
+    try {
+      db.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Already initialized with settings in this process
+    }
+  }
+  return db;
 }
 
 export type CallerContext =
