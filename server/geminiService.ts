@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
-import { generateDeterministicOptimization } from '../shared/domain/analyticsEngine';
-import { evaluateOffer, formatCurrency } from '../shared/domain/profitEngine';
+import { generateDeterministicOptimization } from '../shared/domain/analyticsEngine.js';
+import { evaluateOffer, formatCurrency } from '../shared/domain/profitEngine.js';
 import {
   AudienceSegmentSchema,
   CampaignContentSchema,
@@ -18,7 +18,7 @@ import {
   type CouponRedemption,
   type OfferSpec,
   type ProductItem,
-} from '../shared/schemas/domain';
+} from '../shared/schemas/domain.js';
 
 export type AiSource = 'live' | 'fallback';
 

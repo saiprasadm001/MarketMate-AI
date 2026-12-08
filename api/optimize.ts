@@ -1,8 +1,8 @@
-import { OptimizeCampaignRequestSchema } from '../shared/schemas/api';
-import { withApiAuth } from '../server/apiHelper';
-import { generateOptimizationWithAI } from '../server/geminiService';
-import { sendJson } from '../server/http';
-import { DomainError, getRepository } from '../server/repository';
+import { OptimizeCampaignRequestSchema } from '../shared/schemas/api.js';
+import { withApiAuth } from '../server/apiHelper.js';
+import { generateOptimizationWithAI } from '../server/geminiService.js';
+import { sendJson } from '../server/http.js';
+import { DomainError, getRepository } from '../server/repository.js';
 
 export default withApiAuth(
   {

@@ -1,8 +1,8 @@
-import { evaluateOffer } from '../shared/domain/profitEngine';
-import { EvaluateOfferRequestSchema } from '../shared/schemas/api';
-import { withApiAuth } from '../server/apiHelper';
-import { sendJson } from '../server/http';
-import { getRepository } from '../server/repository';
+import { evaluateOffer } from '../shared/domain/profitEngine.js';
+import { EvaluateOfferRequestSchema } from '../shared/schemas/api.js';
+import { withApiAuth } from '../server/apiHelper.js';
+import { sendJson } from '../server/http.js';
+import { getRepository } from '../server/repository.js';
 
 export default withApiAuth(
   {

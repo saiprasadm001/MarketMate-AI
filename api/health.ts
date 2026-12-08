@@ -1,5 +1,5 @@
-import { isFirebaseAdminConfigured } from '../server/auth';
-import { sendJson, type ApiRequest, type ApiResponse } from '../server/http';
+import { isFirebaseAdminConfigured } from '../server/auth.js';
+import { sendJson, type ApiRequest, type ApiResponse } from '../server/http.js';
 
 export interface HealthStatus {
   ok: boolean;

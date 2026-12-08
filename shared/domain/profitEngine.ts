@@ -6,7 +6,7 @@ import type {
   ProfitEvaluation,
   SaferAlternative,
   SafetyStatus,
-} from '../schemas/domain';
+} from '../schemas/domain.js';
 
 const CURRENCY_LOCALES: Record<CurrencyCode, string> = {
   INR: 'en-IN',

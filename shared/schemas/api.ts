@@ -5,7 +5,7 @@ import {
   OfferSpecSchema,
   ProductItemInputSchema,
   RedemptionChannelSchema,
-} from './domain';
+} from './domain.js';
 
 export const CreateProductRequestSchema = ProductItemInputSchema;
 

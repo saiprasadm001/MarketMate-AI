@@ -1,8 +1,8 @@
-import { computeAnalytics } from '../shared/domain/analyticsEngine';
-import { RecordRedemptionRequestSchema } from '../shared/schemas/api';
-import { withApiAuth } from '../server/apiHelper';
-import { sendJson } from '../server/http';
-import { getRepository } from '../server/repository';
+import { computeAnalytics } from '../shared/domain/analyticsEngine.js';
+import { RecordRedemptionRequestSchema } from '../shared/schemas/api.js';
+import { withApiAuth } from '../server/apiHelper.js';
+import { sendJson } from '../server/http.js';
+import { getRepository } from '../server/repository.js';
 
 export default withApiAuth(
   {

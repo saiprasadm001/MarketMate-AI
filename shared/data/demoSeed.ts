@@ -1,4 +1,4 @@
-import { evaluateOffer, evaluateRedemption } from '../domain/profitEngine';
+import { evaluateOffer, evaluateRedemption } from '../domain/profitEngine.js';
 import type {
   AudienceSegment,
   BusinessProfile,
@@ -6,7 +6,7 @@ import type {
   CouponRedemption,
   OfferSpec,
   ProductItem,
-} from '../schemas/domain';
+} from '../schemas/domain.js';
 
 export const DEMO_OWNER_UID = 'demo-merchant';
 export const DEMO_BUSINESS_ID = 'demo-saffron-crumb';

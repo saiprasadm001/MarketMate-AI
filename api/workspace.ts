@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { computeAnalytics } from '../shared/domain/analyticsEngine';
-import { withApiAuth } from '../server/apiHelper';
-import { sendJson } from '../server/http';
-import { getRepository } from '../server/repository';
+import { computeAnalytics } from '../shared/domain/analyticsEngine.js';
+import { withApiAuth } from '../server/apiHelper.js';
+import { sendJson } from '../server/http.js';
+import { getRepository } from '../server/repository.js';
 
 const ResetDemoBodySchema = z.object({
   action: z.literal('reset-demo'),

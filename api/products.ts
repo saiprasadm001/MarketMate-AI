@@ -1,8 +1,8 @@
-import { SafeIdSchema } from '../shared/schemas/domain';
-import { CreateProductRequestSchema, UpdateProductRequestSchema } from '../shared/schemas/api';
-import { withApiAuth } from '../server/apiHelper';
-import { sendJson } from '../server/http';
-import { getRepository } from '../server/repository';
+import { SafeIdSchema } from '../shared/schemas/domain.js';
+import { CreateProductRequestSchema, UpdateProductRequestSchema } from '../shared/schemas/api.js';
+import { withApiAuth } from '../server/apiHelper.js';
+import { sendJson } from '../server/http.js';
+import { getRepository } from '../server/repository.js';
 
 const IdQuerySchema = SafeIdSchema;
 

@@ -1,8 +1,8 @@
-import { GenerateContentRequestSchema } from '../shared/schemas/api';
-import { withApiAuth } from '../server/apiHelper';
-import { generateContentWithAI } from '../server/geminiService';
-import { sendJson } from '../server/http';
-import { DomainError, getRepository } from '../server/repository';
+import { GenerateContentRequestSchema } from '../shared/schemas/api.js';
+import { withApiAuth } from '../server/apiHelper.js';
+import { generateContentWithAI } from '../server/geminiService.js';
+import { sendJson } from '../server/http.js';
+import { DomainError, getRepository } from '../server/repository.js';
 
 export default withApiAuth(
   {

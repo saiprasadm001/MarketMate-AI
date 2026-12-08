@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { createDemoWorkspaceSeed, DEMO_OWNER_UID } from '../shared/data/demoSeed';
-import { evaluateOffer, evaluateRedemption } from '../shared/domain/profitEngine';
+import { createDemoWorkspaceSeed, DEMO_OWNER_UID } from '../shared/data/demoSeed.js';
+import { evaluateOffer, evaluateRedemption } from '../shared/domain/profitEngine.js';
 import {
   BusinessProfileSchema,
   CampaignSchema,
@@ -18,8 +18,8 @@ import {
   type ProductItem,
   type ProductItemInput,
   type RedemptionChannel,
-} from '../shared/schemas/domain';
-import { getServerFirestore, type CallerContext } from './auth';
+} from '../shared/schemas/domain.js';
+import { getServerFirestore, type CallerContext } from './auth.js';
 
 export interface StoredWorkspace {
   isDemo: boolean;

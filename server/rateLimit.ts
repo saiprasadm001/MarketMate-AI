@@ -1,4 +1,4 @@
-import { sendJson, type ApiRequest, type ApiResponse } from './http';
+import { sendJson, type ApiRequest, type ApiResponse } from './http.js';
 
 interface BucketEntry {
   count: number;

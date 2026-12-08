@@ -9,8 +9,8 @@ import {
   type OfferSpec,
   type ProductItem,
   type RedemptionChannel,
-} from '../schemas/domain';
-import { evaluateOffer, roundMoney } from './profitEngine';
+} from '../schemas/domain.js';
+import { evaluateOffer, roundMoney } from './profitEngine.js';
 
 export function computeAnalytics(
   campaigns: Campaign[],

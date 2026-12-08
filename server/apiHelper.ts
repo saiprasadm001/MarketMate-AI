@@ -1,8 +1,8 @@
 import { ZodError } from 'zod';
-import { resolveCallerContext, type CallerContext } from './auth';
-import { isOriginAllowed, sendJson, type ApiRequest, type ApiResponse } from './http';
-import { DomainError } from './repository';
-import { enforceRateLimit } from './rateLimit';
+import { resolveCallerContext, type CallerContext } from './auth.js';
+import { isOriginAllowed, sendJson, type ApiRequest, type ApiResponse } from './http.js';
+import { DomainError } from './repository.js';
+import { enforceRateLimit } from './rateLimit.js';
 
 export interface ApiContext {
   req: ApiRequest;

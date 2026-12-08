@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { CreateCampaignRequestSchema } from '../shared/schemas/api';
-import { CampaignStatusSchema, SafeIdSchema } from '../shared/schemas/domain';
-import { withApiAuth } from '../server/apiHelper';
-import { sendJson } from '../server/http';
-import { getRepository } from '../server/repository';
+import { CreateCampaignRequestSchema } from '../shared/schemas/api.js';
+import { CampaignStatusSchema, SafeIdSchema } from '../shared/schemas/domain.js';
+import { withApiAuth } from '../server/apiHelper.js';
+import { sendJson } from '../server/http.js';
+import { getRepository } from '../server/repository.js';
 
 const IdQuerySchema = SafeIdSchema;
 const UpdateStatusBodySchema = z.object({

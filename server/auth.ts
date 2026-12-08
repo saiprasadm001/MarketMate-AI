@@ -1,7 +1,7 @@
 import { initializeApp, cert, getApps, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import type { ApiRequest } from './http';
+import type { ApiRequest } from './http.js';
 
 export interface FirebaseAdminConfig {
   projectId: string;
