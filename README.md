@@ -1,70 +1,102 @@
 # MarketMate AI — Profit-Aware Marketing Studio & Coupon Ledger
 
-> Built from scratch for **PromptWars × Arise & Shine — Google AI Builders**.  
-> MarketMate AI helps neighborhood cafés, bakeries, salons, local retail shops, and home-based sellers decide **whether a promotional offer actually makes business sense**, create ready-to-share local-language content, track real coupon sales at the counter, and improve the next campaign using recorded results.
+> **Live Production App:** https://market-mate-ai-livid.vercel.app/  
+> **GitHub Repository:** https://github.com/saiprasadm001/MarketMate-AI  
+> Built from scratch for **PromptWars × Arise & Shine — Google AI Builders** using React 19, TypeScript, Vercel Serverless Functions, Gemini (`gemini-3.5-flash-lite`), Firebase Auth, and Cloud Firestore (all within free tiers).
+
+MarketMate AI helps neighborhood cafés, bakeries, salons, local retail shops, and home-based sellers verify **whether a promotional offer actually makes money before launching it**, generate grounded local-language campaign copy and printable QR posters, log coupon redemptions at the counter without collecting customer PII, and improve the next campaign from recorded results.
 
 ---
 
-## 1. The Problem & Solution
+## 1. Problem Statement & Alignment
 
-### Problem
-Small neighborhood businesses often cannot afford marketing agencies and lack time for complex CRMs. Worse, guessing discounts without checking product costs can attract customers while **silently losing money on every order**.
+### The Core Challenge for Small Local Merchants
+Small neighborhood businesses typically run promotions on WhatsApp, Instagram, and storefront chalkboards without agency budgets, POS integrations, or complex CRMs. Generic AI copywriters can draft catchy discount captions in seconds, yet two structural failures remain:
+1. **Unchecked discounting erodes unit margin:** A seller with a 30% gross margin who runs a "30% off" or steep flat discount can attract higher footfall while **losing money on every order**.
+2. **Disconnected execution and follow-up:** Social posts, printable counter signs, coupon tracking, and post-campaign decisions live in separate places (or nowhere at all), leaving merchants guessing what actually drove profitable sales.
 
-### MarketMate AI’s Closed-Loop Solution
-MarketMate connects unit economics directly to marketing execution in four beginner-friendly steps:
+### MarketMate AI’s Closed-Loop Solution (4 Guided Steps)
+MarketMate AI ties deterministic unit economics directly to AI-assisted campaign creation and redemption tracking across four workspace steps (plus an **Overview** dashboard and **About MarketMate** business view):
 
-1. **Your Shop (`/shop`)** — Store your shop profile, preferred content language, optional slow hours, margin safety floor, and product catalogue with selling prices and unit costs.
-2. **Find Buyers & Offers (`/buyers-offers`)** — View explainable target customer groups (`Suggested audience` vs `Observed pattern`), generate 3 distinct campaign ideas, and run any percentage, flat, or bundle offer through the deterministic **Profit Check (*"Safe to Discount?"*)**.
-3. **Create Campaign (`/campaigns`)** — Customize platform-ready WhatsApp, Instagram, and Storefront copy, preview and download a **1080×1350 PNG poster with an embedded client-side QR code**, open a pre-filled WhatsApp handoff (`wa.me`), and save the tracked coupon code.
-4. **Sales & Improve (`/sales-improve`)** — Record coupon redemptions in seconds via mobile **Counter Mode** (no personal customer data collected), inspect provenance-labelled analytics (`Recorded`, `Estimated`, `Demo`), and run the **Evidence-Based Optimizer** to launch a safer/stronger **v2 campaign** while preserving v1 history.
-
----
-
-## 2. Core Features & Data Modes
-
-- **Deterministic Profit Engine ([shared/domain/profitEngine.ts](file:///c:/Users/ADI/Documents/MarketMate-AI/shared/domain/profitEngine.ts)):** AI never calculates financial arithmetic. Server and UI share exact calculations for percentage, flat, and itemized/un-itemized bundle offers, minimum basket rules, cost-ratio estimation disclosures, break-even order counts (`"Not possible with this offer"` when contribution ≤ 0), `Healthy` / `Tight margin` / `Loss-making` safety flags, and safer alternatives.
-- **Grounded Analytics ([shared/domain/analyticsEngine.ts](file:///c:/Users/ADI/Documents/MarketMate-AI/shared/domain/analyticsEngine.ts)):** Tracks coupon redemptions, gross order revenue, total discounts, estimated product cost, estimated contribution before/after promo spend, average order value, channel split, and guarded ROI. Zero fabricated impressions, reach, opens, or clicks.
-- **Data Provenance & Modes:**
-  - **`DEMO DATA` (`Try Demo Shop`):** Pre-seeded *Saffron Crumb Bakehouse* workspace (`INR`) isolated in server-side demo sessions—clearly labeled and resettable anytime.
-  - **`MY SHOP` (Authenticated Account):** Optional Firebase Authentication + Cloud Firestore workspace strictly isolated by verified `ownerUid`. When Firebase credentials are not configured, the UI honestly states cloud persistence is unavailable instead of faking cloud storage.
-  - **`AI: Live Gemini` vs `AI: Built-in Fallback`:** Calls `@google/genai` strictly server-side with Zod validation, prompt data fencing, and a tenant-scoped TTL cache, automatically falling back to deterministic product-grounded templates when `GEMINI_API_KEY` is absent or unavailable.
+1. **Step 1 — Your Shop (`/shop`):** Configure shop name, category, neighborhood/area, currency (`INR`, `USD`, `EUR`, `GBP`), preferred content language, tone, optional slow hours, configurable minimum safe margin floor (default `20%`), and product catalogue with **selling price** and **unit cost**.
+2. **Step 2 — Find Buyers & Offers (`/buyers-offers`):** Review customer groups clearly labeled **`Suggested audience`** (for new products) vs **`Observed pattern`** (backed by redemption channel counts), generate **3 distinct campaign ideas** via Gemini with deterministic fallback, and test any percentage, flat, or bundle offer in **Profit Check (*"Safe to Discount?"*)** before committing.
+3. **Step 3 — Create Campaign (`/campaigns`):** Generate or refine platform-tailored copy for WhatsApp, Instagram, and Storefront counter signs (strictly preserving the validated coupon code), customize copy, open a pre-filled WhatsApp share link (`wa.me`), preview and download a **1080×1350 PNG poster with a client-side QR code**, and save the campaign (`POST /api/campaigns` with server-side re-validation).
+4. **Step 4 — Sales & Improve (`/sales-improve`):** Record coupon bills in seconds using mobile-friendly **Counter Mode** (order amount + channel only—zero customer phone numbers or PII), monitor KPIs tagged **`Recorded`**, **`Estimated`**, or **`Demo`**, and run the **Evidence-Based Optimizer** to launch a margin-safe **v2 campaign** without overwriting v1 history.
 
 ---
 
-## 3. Tech Stack & Architecture
+## 2. Key Differentiators & Data Provenance
 
-- **Frontend:** React 19, TypeScript, Vite 6, React Router, Tailwind CSS v4, Lucide icons, `Darker Grotesque` typography, `qrcode` (client-side QR + Canvas PNG export).
-- **Serverless API (`api/` + `server/`):** 11 Vercel-compatible Node.js serverless endpoints (`/api/health`, `/api/workspace`, `/api/shop`, `/api/products`, `/api/evaluate-offer`, `/api/suggestions`, `/api/content`, `/api/campaigns`, `/api/redemptions`, `/api/analytics`, `/api/optimize`), keeping within Vercel Hobby's 12-function free tier limit.
-- **Validation & Domain:** Zod v4 schemas + shared TypeScript domain engines (`shared/`).
-- **AI & Persistence:** `@google/genai` (server-only) + Firebase Auth (`@firebase/app`, `@firebase/auth`) + Cloud Firestore via `firebase-admin` (Spark free tier).
-- **Testing & A11y:** Vitest (unit, API integration, Firestore tenant isolation, UI integration), Playwright + `@axe-core/playwright` (multi-viewport WCAG 2.2 AA & full E2E).
-
-See [docs/ARCHITECTURE.md](file:///c:/Users/ADI/Documents/MarketMate-AI/docs/ARCHITECTURE.md) and [docs/EVALUATION_MAP.md](file:///c:/Users/ADI/Documents/MarketMate-AI/docs/EVALUATION_MAP.md) for full details.
+- **Deterministic Profit Engine ([shared/domain/profitEngine.ts](shared/domain/profitEngine.ts)):** AI never computes prices, discounts, margins, or break-even counts. Shared pure TypeScript calculates unit contribution, net margin %, multi-item basket cost ratios, break-even order counts (`"Not possible with this offer"` when contribution ≤ 0), `Healthy` / `Tight margin` / `Loss-making` classifications, and safer alternatives. Unsafe AI proposals (`Loss-making`) are automatically replaced on the server with verified safer offers, and manual loss-making launches require an explicit merchant override reason.
+- **Grounded Analytics ([shared/domain/analyticsEngine.ts](shared/domain/analyticsEngine.ts)):** Summarizes recorded redemptions, gross sales, discounts, promo spend, channel mix, estimated contribution before/after promo spend, and guarded ROI (explicitly showing `insufficient_data` or `no_spend` instead of fake metrics). Zero fabricated impressions, reach, opens, or clicks.
+- **Honest Provenance Labels & Modes:**
+  - **`DEMO DATA` (`Try Demo Shop`):** Pre-seeded *Saffron Crumb Bakehouse* (`INR`) workspace with 4 realistic products, sample campaigns, and coupon redemptions isolated per demo session (`X-MarketMate-Mode: demo` + `X-Demo-Session-Id`).
+  - **`MY SHOP` (Firebase Account):** Authenticated Email/Password workspace backed by Cloud Firestore and strictly isolated per verified `uid` (`ownerUid`).
+  - **`AI: Live Gemini` vs `AI: Built-in Fallback`:** Every AI output is tagged with `aiSource: 'live' | 'fallback'`, automatically falling back to deterministic product-grounded templates if Gemini is unavailable or rate-limited.
 
 ---
 
-## 4. Business Model, Value & Competitor Comparison
+## 3. Technical Architecture & Stack
 
-### Target Customers
-- **Local food & beverage:** cafés, bakeries, tiffin kitchens, small restaurants, juice bars, cloud kitchens.
-- **Independent retail & services:** salons, boutiques, florists, repair studios, neighborhood retailers.
-- **Home-based micro-sellers:** home bakers, gift hampers, Instagram/WhatsApp-first makers.
+| Layer | Technologies & Modules | Responsibilities |
+|---|---|---|
+| **Frontend SPA** | React 19, TypeScript, Vite 6, React Router 7, Tailwind CSS v4, Lucide icons, `Darker Grotesque`, `qrcode` | Guided 4-step workflow, `React.lazy` code-split views, WCAG 2.2 AA components, Canvas 1080×1350 PNG/QR export, `wa.me` & clipboard handoffs |
+| **Serverless API (`api/`)** | 11 Vercel Node.js ESM endpoints (`health`, `workspace`, `shop`, `products`, `evaluate-offer`, `suggestions`, `content`, `campaigns`, `redemptions`, `analytics`, `optimize`) | Fits within Vercel Hobby's 12-function free tier; Vite dev middleware mounts identical handlers locally |
+| **Server Services (`server/`)** | [apiHelper.ts](server/apiHelper.ts), [auth.ts](server/auth.ts), [repository.ts](server/repository.ts), [geminiService.ts](server/geminiService.ts), [http.ts](server/http.ts), [rateLimit.ts](server/rateLimit.ts) | Auth/tenant verification, `Origin` + 64KB + sliding-window rate limits, Firestore/Demo repositories, structured Gemini gateway + TTL cache + deterministic fallback |
+| **Shared Domain (`shared/`)** | [profitEngine.ts](shared/domain/profitEngine.ts), [analyticsEngine.ts](shared/domain/analyticsEngine.ts), [domain.ts](shared/schemas/domain.ts), [api.ts](shared/schemas/api.ts), [demoSeed.ts](shared/data/demoSeed.ts) | Single source of truth for Zod v4 validation, deterministic pricing/margin formulas, analytics, and demo seed |
+| **Cloud & AI** | `@google/genai` (`gemini-3.5-flash-lite` default + transient `503` retry to `gemini-3.5-flash`), Firebase Auth (`@firebase/auth`), Cloud Firestore (`firebase-admin`) | Server-only Gemini calls and per-tenant Cloud Firestore persistence on free tiers |
 
-### How Small Businesses Benefit
-- Prevents margin-destroying discounts before launch using real unit-cost math.
-- Drafts natural local-language WhatsApp, Instagram, and counter-sign copy in seconds.
-- Tracks walk-in and chat coupon sales without expensive POS integrations.
-- Turns small batches of recorded redemptions into actionable v2 improvements.
+Further architecture notes and requirement mappings live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/EVALUATION_MAP.md](docs/EVALUATION_MAP.md).
 
-### Proposed Revenue Model *(Business-Model Hypothesis)*
-> *Note: The tiers below represent a proposed freemium SaaS hypothesis for validation with local merchants—not validated market pricing. No real billing or payment integration is active in this prototype.*
+---
 
-- **Starter — Free:** 1 shop profile, core product catalogue, deterministic Profit Check, basic coupon ledger, and fallback/starter AI generations.
-- **Growth — Proposed Paid Tier (e.g., illustrative ~₹299–₹499/month hypothesis for India):** Larger product catalogues, full v1→vN campaign history, higher live AI generation quotas, and expanded export tools.
-- **Multi-Outlet — Proposed Paid Tier:** Multiple branches with strict tenant isolation, counter-staff roles, and cross-outlet reporting.
+## 4. Security, Authentication, Isolation & Privacy
 
-### Competitor Scope Comparison *(Non-Benchmark)*
-> *Existing platforms solve valuable parts of digital marketing and are not one-to-one substitutes. This table compares scope based on official documentation, not performance benchmarks.*
+1. **Zero Client Secret Exposure:** `GEMINI_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY` run exclusively inside server functions (`api/` / `server/`). Scanning all `13` built production JS chunks on `https://market-mate-ai-livid.vercel.app/` confirmed **0 leaked server secrets** (`VITE_FIREBASE_*` keys are public client config only).
+2. **Firebase Token Verification & Multi-Tenant Isolation:** Protected endpoints require `Authorization: Bearer <Firebase ID Token>` verified via `firebase-admin` (`verifyIdToken(..., true)` with revocation checking) or explicit Demo Mode headers (`X-MarketMate-Mode: demo`). Unauthenticated requests return `401`. Every Firestore document carries `ownerUid`, `FirestoreRepository` queries/validates `ownerUid === this.uid` (verified cross-tenant `DELETE` returns `404`), and [firestore.rules](firestore.rules) enforces owner-only access at the database layer.
+3. **HTTP Hardening & Input Validation:**
+   - [vercel.json](vercel.json) enforces `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Cache-Control: no-store` on `/api/*`.
+   - Write requests check `Origin` against `ALLOWED_ORIGINS` (or matching `Host` on same-origin calls), rejecting untrusted browser origins with `403`.
+   - All inputs validate against strict Zod v4 schemas (`SafeIdSchema` prevents path-character injection) with a `64 KB` payload limit (`413`) and per-instance sliding-window rate limiting (`429`).
+4. **Prompt Injection Fencing & Zero-PII Ledger:** Untrusted shop/product text is serialized inside `<MERCHANT_DATA_JSON>`, `<CAMPAIGN_FACTS_JSON>`, and `<PERFORMANCE_DATA_JSON>` delimiters with `<`/`>` escaped and strict system rules prohibiting invented claims or discriminatory targeting. Counter Mode records bill totals and channels without storing customer names, phone numbers, or emails.
+5. **Supply Chain:** `npm audit --omit=dev` reports **0 vulnerabilities**.
+
+---
+
+## 5. Efficiency & Resource Utilization
+
+- **Code Splitting & Dynamic Imports:** All 6 main pages in [src/App.tsx](src/App.tsx) load lazily via `React.lazy` + `Suspense` (`8.07 kB`–`19.73 kB` per route chunk), while `@firebase/auth` and `qrcode` Canvas poster export load on demand via dynamic `import()`. Latest production Vite build (`vite build`): CSS `25.96 kB` (`5.63 kB` gzip) and main entry chunk `411.02 kB` (`126.66 kB` gzip).
+- **Bounded Server AI Caching & Short-Circuits:** [server/geminiService.ts](server/geminiService.ts) caches successful (`live`) AI responses in a tenant-scoped, bounded `Map` (`200` entries max, `5`-minute TTL, SHA-256 key of `scopeId` + normalized inputs), avoids caching transient fallback errors, short-circuits optimization when `redemptions.length === 0`, and enforces a `16s` request timeout.
+- **Lightweight UI & Deterministic Previews:** Margin math runs locally via shared `profitEngine.ts` while typing (without hammering `/api/evaluate-offer` on every keystroke) and re-verifies server-side on save. Visual analytics use minimal semantic CSS/SVG progress bars ([SimpleBars.tsx](src/components/charts/SimpleBars.tsx)) with zero heavy charting bundle overhead.
+
+---
+
+## 6. Accessibility & Responsive Design
+
+- **WCAG 2.2 AA Palette & Readable Typography:** High-contrast `#020202` text on `#FFFFFF`, `#F7F5F9`, `#C268ED` (purple), `#88D95D` (green), and `#F49738` (orange) surfaces, paired with `Darker Grotesque` (verified computed sizes at `1366×768`: `h1` `30px`, `h2` `24px`, `h3` `20px`, body `17px` at `25.5px` / `1.5` line-height, form labels `15px`).
+- **Keyboard, Landmarks & Touch Usability:** Skip-to-content link, semantic `<header>`, `<nav aria-label>`, `<main>`, persistent `<label>`/`id` bindings, `aria-live="polite"`/`role="alert"` feedback, `3px` `:focus-visible` outlines, `Escape`-dismissible mobile navigation drawer restoring focus to the menu button ([AppShell.tsx](src/components/layout/AppShell.tsx)), `min-h-[46px]` touch targets, and `prefers-reduced-motion` support ([src/index.css](src/index.css)).
+- **Verified Automated Scan Coverage:** `TEST_URL=https://market-mate-ai-livid.vercel.app npm run test:a11y` ([tests/e2e/a11yAndResponsive.mjs](tests/e2e/a11yAndResponsive.mjs)) passed **35/35** `@axe-core/playwright` scans (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) across **`320×700`, `375×760`, `768×900`, `1024×768`, and `1366×768`** on onboarding + all 6 routes with **0 violations and 0 horizontal overflow**.
+
+---
+
+## 7. Testing Strategy & Verified Results
+
+| Check | Command | Scope & Latest Verified Result |
+|---|---|---|
+| **Static Types** | `npm run typecheck` | Strict `tsc` across `tsconfig.app.json` + `tsconfig.node.json` — **PASS** (`0` errors) |
+| **Linting** | `npm run lint` | ESLint (`@typescript-eslint/no-explicit-any: error`) — **PASS** (`0` errors, `0` warnings) |
+| **Unit & Integration** | `npm run test` | Vitest (`9` files, `44/44` tests passed): `profitEngine` (13), `analyticsEngine` (7), `demoSeed` (3), `schemas` (3), `posterExport` (3), `uiWorkflow` (5), `health` (2), `apiRoutes` security/rate-limit/fallback (7), mocked `FirestoreRepository` tenant isolation (1) |
+| **A11y & Responsive** | `TEST_URL=https://market-mate-ai-livid.vercel.app npm run test:a11y` | Playwright + `@axe-core/playwright` on live production — **PASS** (`35/35` scans, `0` violations, `0` overflow) |
+| **Production E2E** | Verified via Playwright + REST against `https://market-mate-ai-livid.vercel.app/` | **PASS** across all 11 `/api/*` routes, live Gemini (`live` suggestions/content/optimize), signed-in `MY SHOP` Steps 1–4 + PNG poster export (`local10-poster.png`) + reload/re-login persistence + cross-user `404` delete guard + `401`/`403` security checks (`0` console/network errors; temporary test accounts cleaned up) |
+| **Security Audit** | `npm audit --omit=dev` | **PASS** (`0` vulnerabilities) |
+
+---
+
+## 8. Business Model, Value & Competitor Comparison
+
+- **Target Customers:** Neighborhood cafés, bakeries, cloud/tiffin kitchens, salons, boutiques, repair studios, and Instagram/WhatsApp home-based sellers.
+- **Merchant Value:** Prevents margin-negative promotions before launch, turns product prices into ready-to-share local copy and printable counter QR posters, tracks coupon bills without POS hardware, and builds iterative v1→v2 learning loops.
+- **Proposed Freemium Hypothesis *(Not Active Billing)*:** Starter Free (1 shop, core catalogue, Profit Check, counter ledger, starter/fallback AI) -> Growth (~₹299–₹499/mo India hypothesis for expanded catalogues, full v1→vN history, higher live AI quota) -> Multi-Outlet (branch-isolated reporting + counter-staff roles).
 
 | Platform | Official Reference | Primary Strength | MarketMate AI’s Distinct Workflow |
 |---|---|---|---|
@@ -73,105 +105,39 @@ See [docs/ARCHITECTURE.md](file:///c:/Users/ADI/Documents/MarketMate-AI/docs/ARC
 | **Google Business Profile** | [Google Business Help](https://support.google.com/business) | Verified Maps/Search visibility, calls, directions & profile clicks | Checks offer profitability before launch and logs bill-level coupon revenue. |
 | **HubSpot Marketing Analytics** | [HubSpot Analytics](https://www.hubspot.com/products/marketing/analytics) | Multi-channel CRM attribution & enterprise marketing analytics | Zero-CRM-overhead studio built for 1–5 person local shops. |
 
-### Staged Scalability Path
-- **Stage 1 (Current Prototype):** Single-location shops, manual share handoffs (`wa.me`, copy, PNG/QR), counter coupon ledger.
-- **Stage 2:** Expanded regional languages, category templates, and staff-only counter mode.
-- **Stage 3:** Multi-outlet accounts with per-branch tenant isolation and consolidated reporting.
-- **Stage 4:** Optional authorized integrations with POS, WhatsApp Business, or social APIs where merchant demand justifies them.
-
 ---
 
-## 5. Local Setup & Verification Commands
+## 9. Setup & Deployment Instructions
 
-### Prerequisites
-- Node.js 20+ LTS (`node -v`, `npm -v`)
-- Optional for live AI/Cloud: free-tier Gemini API key and Firebase Spark project (Demo Mode + deterministic fallback work with **zero credentials**)
-
-### Installation & Local Run
+### Local Development
 ```bash
 npm install
-cp .env.example .env.local   # Optional: leave blank for Demo Mode + fallback AI
-npm run dev
+cp .env.example .env.local   # Optional: leave blank for Demo Mode + deterministic fallback
+npm run dev                  # Serves SPA + /api/* middleware at http://localhost:5173
 ```
-Open `http://localhost:5173` and select **Try Demo Shop**.
 
-### Verification Scripts
-```bash
-npm run typecheck   # Strict TypeScript check (app + server/tests)
-npm run lint        # ESLint (no-explicit-any enforced)
-npm run test        # Vitest unit, API integration, tenant isolation, & UI workflow suite
-npm run build       # Production Vite bundle (dist/)
-npm run test:a11y   # Chrome @axe-core/playwright WCAG 2.2 AA & 320/375/768/1280px responsive check
-npm run test:e2e    # Chrome full closed-loop workflow + PNG download + reload persistence
-```
-*(Run `npm run test:a11y` and `npm run test:e2e` with `npm run dev` running on the matching `TEST_URL`, e.g., `TEST_URL=http://localhost:5173 npm run test:e2e`.)*
+### Environment Variables ([.env.example](.env.example))
+All variables are optional for Demo Mode; configuring `GEMINI_*` and `FIREBASE_*` unlocks Live Gemini + `MY SHOP` Cloud Firestore persistence:
 
----
+| Variable | Scope | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | Server-only | Enables live Gemini copy, suggestions, and optimization (never prefix with `VITE_`). |
+| `GEMINI_MODEL` | Server-only | Defaults to `gemini-3.5-flash-lite` (auto-retries `503` onto `gemini-3.5-flash`). |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Server-only | Firebase Admin service account for ID token verification and Firestore writes. |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | Client public | Firebase Auth web SDK configuration for Sign In / Create Account. |
+| `ALLOWED_ORIGINS` | Server-only | Comma-separated production origin allowlist (e.g., `https://market-mate-ai-livid.vercel.app`). |
 
-## 6. Environment Variables (`.env.example`)
-
-All variables in [.env.example](file:///c:/Users/ADI/Documents/MarketMate-AI/.env.example) are optional for local demo evaluation:
-
-| Variable | Scope | Required For | Notes |
-|---|---|---|---|
-| `GEMINI_API_KEY` | Server-only | Live Gemini AI responses | Never prefix with `VITE_`. Omit to use deterministic fallback. |
-| `GEMINI_MODEL` | Server-only | Gemini model selection | Defaults to `gemini-3.5-flash-lite`. |
-| `FIREBASE_PROJECT_ID` | Server-only | Authenticated Firestore persistence | Part of Firebase Admin service account. |
-| `FIREBASE_CLIENT_EMAIL` | Server-only | Authenticated Firestore persistence | Service account client email. |
-| `FIREBASE_PRIVATE_KEY` | Server-only | Authenticated Firestore persistence | Service account private key (`\n`-escaped in single-line env vars). |
-| `VITE_FIREBASE_API_KEY` | Client public | Firebase Auth UI | Safe public web SDK config. |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Client public | Firebase Auth UI | Safe public web SDK config. |
-| `VITE_FIREBASE_PROJECT_ID` | Client public | Firebase Auth UI | Must match `FIREBASE_PROJECT_ID`. |
-| `VITE_FIREBASE_APP_ID` | Client public | Firebase Auth UI | Safe public web SDK config. |
-| `ALLOWED_ORIGINS` | Server-only | Cross-origin write allowlist | Comma-separated origins (e.g. `https://your-app.vercel.app`). Same-host requests are allowed automatically. |
+### Vercel + Firebase Deployment (Free Tier)
+1. In **Firebase Console** (Spark plan): enable **Authentication → Email/Password**, create **Cloud Firestore**, apply [firestore.rules](firestore.rules), and add your `*.vercel.app` domain under **Authentication → Settings → Authorized domains**.
+2. Import into **Vercel** (Hobby plan, Vite preset, `npm run build` → `dist/`, [vercel.json](vercel.json) handles SPA rewrites + security headers + `/api/*` routing) and configure the environment variables above for **Production**. *(Note: [package.json](package.json) pins `"overrides": { "jwks-rsa": "3.2.2" }` for Vercel Node ESM/CJS compatibility with `firebase-admin`.)*
+3. Verify `GET https://<your-domain>/api/health` returns `200 OK` with expected capability flags.
 
 ---
 
-## 7. Vercel Production Deployment & Firebase Setup Guide
+## 10. Honest Limitations & Future Roadmap
 
-### Step A: Configure Firebase (Optional for `MY SHOP` Cloud Accounts — Spark Free Tier)
-1. Create a free Firebase project at [Firebase Console](https://console.firebase.google.com/) (keep on **Spark** free plan; no billing required).
-2. Enable **Authentication → Sign-in method → Email/Password**.
-3. Under **Authentication → Settings → Authorized domains**, add your production Vercel domain (`your-app.vercel.app` and any custom domain).
-4. Create a **Cloud Firestore** database in production mode and deploy [firestore.rules](file:///c:/Users/ADI/Documents/MarketMate-AI/firestore.rules) for defense-in-depth owner-only access.
-5. Register a Web App in Firebase Project Settings to get the `VITE_FIREBASE_*` values, and generate a Service Account private key under **Project Settings → Service Accounts** for `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`.
-
-### Step B: Deploy to Vercel (Free Hobby Tier)
-1. Import this repository into [Vercel](https://vercel.com/) (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
-2. [vercel.json](file:///c:/Users/ADI/Documents/MarketMate-AI/vercel.json) automatically configures:
-   - SPA fallback rewrites excluding `/api/*` (`/((?!api/).*)` → `/index.html`)
-   - 11 serverless endpoints under `api/*.ts` (within Vercel Hobby’s 12-function limit)
-   - Production CSP, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `no-store` API caching
-3. In **Vercel Project Settings → Environment Variables**, add:
-   - `GEMINI_API_KEY` and `GEMINI_MODEL` (optional; for live AI)
-   - `FIREBASE_*` and `VITE_FIREBASE_*` (optional; for real `MY SHOP` accounts)
-   - `ALLOWED_ORIGINS=https://your-production-domain.vercel.app`
-4. Deploy and run the post-deployment checklist below.
-
-### Post-Deployment Verification Checklist
-- [ ] `GET https://<your-app>/api/health` returns `200` with expected `capabilities` flags and zero leaked secrets.
-- [ ] Direct browser refresh on sub-routes (e.g. `/shop`, `/buyers-offers`) serves `index.html` cleanly without 404.
-- [ ] **Demo Mode** loads *Saffron Crumb Bakehouse*, creates a campaign, downloads PNG poster with QR code, logs a redemption, and generates v2.
-- [ ] If Firebase is configured: register a test merchant, save a product, reload page to verify Firestore persistence, and verify `401` on unauthenticated `/api/workspace` requests.
-- [ ] If Gemini is configured: verify `AI: Live Gemini` badge appears on `/buyers-offers` or `/campaigns`.
-
----
-
-## 8. Evaluator Demonstration Script (3–5 Minutes)
-
-1. Open the app and click **Try Demo Shop** (observe the persistent `DEMO DATA` badge on *Saffron Crumb Bakehouse*).
-2. Open **Step 1: Your Shop** to inspect product selling prices, unit costs, and computed margins (note why *Berry Mascarpone Cheesecake Slice* has a tighter 29.5% margin).
-3. Open **Step 2: Find Buyers & Offers**, review the customer group cards (`Observed pattern` vs `Suggested audience`), and click **Generate Ideas** to see 3 distinct margin-checked campaign options.
-4. Scroll to **Profit Check (*"Safe to Discount?"*)**, select *Berry Mascarpone Cheesecake Slice*, pick **Flat Off** and enter `80` → observe the **`Loss-making`** alert and **`Not possible with this offer`** break-even warning. Click **Try this** on a safer alternative, then click **Use This Offer in Create Campaign**.
-5. In **Step 3: Create Campaign**, customize the coupon code (e.g. `BERRYSAFE`), click **Generate Copy** (`AI: Live Gemini` or `AI: Built-in Fallback`), inspect the WhatsApp/Instagram/Storefront fields and live **QR code** (noting it encodes a pre-filled WhatsApp coupon message), optionally click **Download Poster (PNG + QR)**, and click **Save Campaign**.
-6. In **Step 4: Sales & Improve**, log a coupon sale in **Record a Coupon Sale** (`Order total` + channel `WhatsApp`), and observe redemptions, gross sales, and estimated contribution update immediately with `Demo` / `Estimated` provenance badges.
-7. Click **Refresh Insights** in **Evidence-Based Next Campaign**, inspect what data shows vs what cannot yet be proven, and click **Create v2** to create a new version without overwriting v1 history.
-8. Open **About MarketMate** (`/about`) and [docs/EVALUATION_MAP.md](file:///c:/Users/ADI/Documents/MarketMate-AI/docs/EVALUATION_MAP.md) to review the business model, sourced competitor comparison, architecture, and test evidence.
-
----
-
-## 9. Known Limitations (Honest Disclosure)
-
-- **Unconfigured External Credentials in Local Verification:** `GEMINI_API_KEY` and Firebase Admin/Client project credentials were not configured during local verification, so live external Gemini API calls and live Cloud Firestore writes have not yet been executed against external cloud projects. All fallback AI paths, schema validations, and mocked `FirestoreRepository` tenant-isolation boundaries are verified by automated tests.
-- **Serverless Rate-Limiting Scope:** [server/rateLimit.ts](file:///c:/Users/ADI/Documents/MarketMate-AI/server/rateLimit.ts) enforces sliding-window limits in memory per warm serverless instance (zero external paid services). In multi-instance production on Vercel, pair with Vercel WAF/Firewall or a free-tier distributed store (e.g., Upstash Redis) for global cross-container enforcement.
-- **Manual Share Handoffs:** Copying captions, opening `wa.me`, or downloading a PNG/QR poster never claims automatic social publishing—the merchant remains in control of sending/posting.
+- **Per-Instance Serverless State in Demo Mode & Rate Limiting:** [server/rateLimit.ts](server/rateLimit.ts), `aiCache` in [server/geminiService.ts](server/geminiService.ts), and `DemoRepository` in [server/repository.ts](server/repository.ts) run in per-container memory so the project stays 100% free with zero Redis/KV billing. Signed-in **`MY SHOP`** workspaces persist durably in Cloud Firestore across all instances; global rate-limiting can be upgraded cleanly via Vercel WAF or Upstash Redis.
+- **Unpaginated Shop Subcollections:** `FirestoreRepository.getWorkspace()` loads all `products`, `campaigns`, and `redemptions` per workspace—fast for typical 1–50 SKU local shops, but would need cursor pagination before scaling to thousands of redemptions per shop.
+- **Accessibility & Localization Gaps:** The mobile drawer supports `Escape` dismissal and focus return cleanly, though a strict Tab focus-trap loop inside the drawer is not implemented. Application UI chrome is currently English-only (while generated campaign copy respects merchant `preferredLanguage`), and CI automation (GitHub Actions) is not yet configured.
+- **Manual Social Sharing:** `wa.me`, clipboard copy, and PNG/QR downloads intentionally keep the merchant in control instead of auto-posting to external social accounts.
+- **Roadmap:** Automated GitHub Actions CI (`typecheck` + `lint` + `test` + `build`), paginated redemption ledger, full UI localization (Hindi/Kannada/Tamil/Marathi), mobile drawer focus trap, and multi-branch staff roles.
