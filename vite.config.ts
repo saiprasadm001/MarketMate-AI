@@ -54,6 +54,7 @@ function createApiMiddleware(loader: (modulePath: string) => Promise<{ default?:
         headers: req.headers,
         query,
         body,
+        socket: { remoteAddress: req.socket?.remoteAddress },
       };
       const apiRes = adaptNodeResponse(res);
       await mod.default(apiReq, apiRes);
